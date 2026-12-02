@@ -154,6 +154,7 @@
 
   <section>
     <h2>Siste 13 måneder</h2>
+    <div id="tipsLaas" style="margin:-4px 0 10px"></div>
     <div class="scroll"><table id="mndTab"></table></div>
   </section>
 
@@ -326,6 +327,7 @@ async function tegn(){
     return;
   }
 
+  await hentTipsPeriode(fra, til);
   const oms = sumG(na,"salg"), vk = sumG(na,"varekost"), lonn = sumG(na,"lonn");
   const omsF = sumG(fjor,"salg"), vkF = sumG(fjor,"varekost"), lonnF = sumG(fjor,"lonn");
   const adkAv = (r) => sumG(r,"annet") - sumG(r,"annet","Tips");
@@ -344,7 +346,7 @@ async function tegn(){
   const pp = (a, b) => (a == null || b == null) ? "" : ` · i fjor ${pct(b)}`;
   $("tiles").innerHTML = [
     tile("Omsetning", kr(oms),
-      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + bLinje(oms, bud?.salg, false) + (sumG(na,"annet","Tips") ? `<br>Tips holdt utenfor: ${kr(-sumG(na,"annet","Tips"))}` : "")),
+      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + bLinje(oms, bud?.salg, false) + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}` : "")),
     tile("Varekost", pct(oms ? vk/oms : null), kr(vk) + pp(oms, omsF ? vkF/omsF : null) + bPst(vk, bud?.varekost)),
     tile("Lønnskost", pct(oms ? lonn/oms : null), kr(lonn) + pp(oms, omsF ? lonnF/omsF : null) + bPst(lonn, bud?.lonn)),
     tile("Prime cost", pct(oms ? (vk+lonn)/oms : null), "Varekost + lønn" + pp(oms, omsF ? (vkF+lonnF)/omsF : null)),
@@ -567,14 +569,63 @@ async function tegnAdk(oms, omsF){
   $("adkTab").innerHTML = html;
 }
 
+// Tips ligger bak et eget passord. Passordet holdes bare i minnet – lås igjen ved ny innlasting.
+let tipsPass = null, tipsMnd = {}, tipsPeriode = 0;
+async function hentTipsMnd(fra, til){
+  tipsMnd = {};
+  if (!tipsPass) return;
+  try { (await rpc("fiken_tips", { fra: iso(fra), til: iso(til), passord: tipsPass })).forEach(r => tipsMnd[String(r.maned).slice(0,7)] = Number(r.belop_kr||0)); }
+  catch(e){ tipsPass = null; }
+}
+async function hentTipsPeriode(fra, til){
+  tipsPeriode = 0;
+  if (!tipsPass) return;
+  try { tipsPeriode = (await rpc("fiken_tips", { fra: iso(fra), til: iso(til), passord: tipsPass })).reduce((s,r) => s + Number(r.belop_kr||0), 0); }
+  catch(e){ tipsPass = null; }
+}
+async function tegnTipsLaas(){
+  const el = $("tipsLaas");
+  const inp = (id, ph) => `<input id="${id}" type="password" placeholder="${ph}" autocomplete="off" style="font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:8px;width:170px">`;
+  if (tipsPass){
+    el.innerHTML = `<button id="tipsLukk" style="padding:5px 11px">🔓 Skjul tips</button> <button id="tipsBytt" style="padding:5px 11px">Bytt tipspassord</button> <span id="tipsMsg" class="note"></span>`;
+    $("tipsLukk").onclick = () => { tipsPass = null; tipsMnd = {}; tipsPeriode = 0; tegn(); };
+    $("tipsBytt").onclick = () => {
+      el.innerHTML = `${inp("tipsNy","Nytt tipspassord")} <button id="tipsLagre" style="padding:5px 11px">Lagre</button> <span id="tipsMsg" class="note"></span>`;
+      $("tipsLagre").onclick = async () => {
+        try { await rpc("fiken_sett_tipspassord", { nytt: $("tipsNy").value, gammelt: tipsPass }); tipsPass = $("tipsNy").value; tegnTipsLaas(); $("tipsMsg").textContent = "Tipspassordet er byttet."; }
+        catch(e){ $("tipsMsg").textContent = e.message; }
+      };
+    };
+    return;
+  }
+  let harPassord = true;
+  try { const r = await sb.rpc("fiken_tips_har_passord"); if (r.error) throw r.error; harPassord = r.data === true; }
+  catch(e){ el.innerHTML = `<span class="note">Tips er skjult. (Kjør fiken-tips-laas.sql for å slå på tipspassord.)</span>`; return; }
+  el.innerHTML = harPassord
+    ? `<button id="tipsVis" style="padding:5px 11px">🔒 Vis tips</button> <span id="tipsSkjema" style="display:none">${inp("tipsPw","Tipspassord")} <button id="tipsOk" style="padding:5px 11px">Åpne</button></span> <span id="tipsMsg" class="note"></span>`
+    : `<span class="note">Tips er skjult. Velg et eget tipspassord (minst 6 tegn) for å kunne se dem:</span><br>${inp("tipsPw","Nytt tipspassord")} <button id="tipsOk" style="padding:5px 11px">Lagre og åpne</button> <span id="tipsMsg" class="note"></span>`;
+  if ($("tipsVis")) $("tipsVis").onclick = () => { $("tipsVis").style.display = "none"; $("tipsSkjema").style.display = "inline"; $("tipsPw").focus(); };
+  const åpne = async () => {
+    const pw = $("tipsPw").value; $("tipsMsg").textContent = "Sjekker …";
+    try {
+      if (!harPassord) await rpc("fiken_sett_tipspassord", { nytt: pw });
+      await rpc("fiken_tips", { fra: iso(new Date()), til: iso(new Date()), passord: pw });
+      tipsPass = pw; tegn();
+    } catch(e){ $("tipsMsg").textContent = e.message.includes("Feil tipspassord") ? "Feil passord." : e.message; }
+  };
+  $("tipsOk").onclick = åpne;
+  $("tipsPw").onkeydown = (e) => { if (e.key === "Enter") åpne(); };
+}
+
 async function tegnManeder(til){
   const slutt = new Date(til.getFullYear(), til.getMonth(), 1);
   const fra = new Date(slutt.getFullYear()-1, slutt.getMonth()-12, 1);
+  await hentTipsMnd(new Date(slutt.getFullYear(), slutt.getMonth()-12, 1), new Date(slutt.getFullYear(), slutt.getMonth()+1, 0));
   try { maned = (await rpc("fiken_maneder", { fra: iso(fra) })).map(r => ({ ...r, maned: String(r.maned) })); }
   catch(e){ maned = []; $("mndTab").innerHTML = `<tr><td class="note">Feil: ${e.message}</td></tr>`; return; }
   const sumMnd = (ym, g) => maned.filter(r => r.maned.slice(0,7) === ym && r.gruppe === g).reduce((s,r) => s + Number(r.belop_kr||0), 0);
   const ymOf = (d) => iso(d).slice(0,7);
-  let html = `<tr><th>Måned</th><th>Omsetning</th><th>Mot i fjor</th><th>Tips</th><th>Varekost %</th><th>Lønn %</th><th>Prime %</th><th>ADK %</th><th>Resultat %</th></tr>`;
+  let html = `<tr><th>Måned</th><th>Omsetning</th><th>Mot i fjor</th>${tipsPass ? "<th>Tips</th>" : ""}<th>Varekost %</th><th>Lønn %</th><th>Prime %</th><th>ADK %</th><th>Resultat %</th></tr>`;
   for (let i=0; i<13; i++){
     const d = new Date(slutt.getFullYear(), slutt.getMonth()-i, 1), ym = ymOf(d);
     const f = ymOf(new Date(d.getFullYear()-1, d.getMonth(), 1));
@@ -584,10 +635,11 @@ async function tegnManeder(til){
     const e = omsF ? (oms-omsF)/omsF : null;
     html += `<tr><td>${MND[d.getMonth()].slice(0,3)} ${d.getFullYear()}</td><td>${oms?kr(oms):"–"}</td>
       <td>${e==null||!oms?"–":`<span class="${e>=0?"up":"down"}">${e>=0?"+":"−"}${pct(Math.abs(e))}</span>`}</td>
-      <td>${tips?kr(-tips):"–"}</td>
+      ${tipsPass ? `<td>${tipsMnd[ym] ? kr(tipsMnd[ym]) : "–"}</td>` : ""}
       <td>${oms?pct(vk/oms):"–"}</td><td>${oms?pct(l/oms):"–"}</td><td>${oms?pct((vk+l)/oms):"–"}</td><td>${oms?pct(a/oms):"–"}</td><td>${oms?pct((oms-vk-l-a)/oms):"–"}</td></tr>`;
   }
   $("mndTab").innerHTML = html;
+  tegnTipsLaas();
   tegnMatkost(slutt, ymOf);
 }
 
