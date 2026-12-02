@@ -449,9 +449,10 @@ async function tegnSerie(fra, til){
       <line id="kryss" y1="${pt}" y2="${H-pb}" stroke="#5a5855" stroke-width="1" visibility="hidden"/>
     </svg>`;
   // Prosentrad per måned
-  $("axis").innerHTML = perMnd && !akk ? `<div style="position:relative;height:16px;width:100%">${keys.map((k,i) => {
+  const trang = (W - pl - pr) / Math.max(1, keys.length - 1) < 44;
+  $("axis").innerHTML = perMnd && !akk ? `<div style="position:relative;height:${trang?30:16}px;width:100%">${keys.map((k,i) => {
       const dd = diff(a[i], b[i]); if (dd == null || !a[i]) return "";
-      return `<span style="position:absolute;left:${(X(i)/W*100).toFixed(2)}%;transform:translateX(-50%);font-size:${W<520?9.5:11}px;white-space:nowrap" class="${dd>=0?"up":"down"}">${dd>=0?"+":"−"}${Math.round(Math.abs(dd)*100)}%</span>`;
+      return `<span style="position:absolute;top:${trang && i%2 ? 14 : 0}px;left:${(X(i)/W*100).toFixed(2)}%;transform:translateX(-50%);font-size:${W<520?10:11}px;white-space:nowrap" class="${dd>=0?"up":"down"}">${dd>=0?"+":"−"}${Math.round(Math.abs(dd)*100)}%</span>`;
     }).join("")}</div>` : "";
 
   // Hover / trykk
@@ -468,17 +469,31 @@ async function tegnSerie(fra, til){
     const verdi = (v) => v == null ? "stengt" : kr(v);
     tip.innerHTML = `<b>${navn}</b><br>${d.getFullYear()}: ${verdi(a[i])}<br>${fjNavn}: ${verdi(b[i])}<br>Endring: ${dd==null?"–":(dd>=0?"+":"−")+pct(Math.abs(dd))}`;
     tip.style.display = "block";
-    tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
-    tip.style.top = (e.clientY - tip.offsetHeight - 12) + "px";
+    if (e.pointerType === "mouse"){
+      tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
+      tip.style.top = (e.clientY - tip.offsetHeight - 12) + "px";
+    } else {
+      // Berøring: lås boksen over grafen så fingeren ikke dekker den, og la den bli stående
+      const xPx = r.left + X(i) / W * r.width;
+      tip.style.left = Math.max(8, Math.min(xPx - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8)) + "px";
+      const over = r.top - tip.offsetHeight - 8;
+      tip.style.top = (over >= 8 ? over : r.bottom + 8) + "px";
+      tipLåst = true;
+    }
   };
   document.querySelectorAll("#grafModus button").forEach(btn => btn.onclick = () => {
     grafModus = btn.dataset.g;
     try { localStorage.setItem("nokkeltall-graf", grafModus); } catch {}
     tegnSerie(fra, til);
   });
+  const skjul = () => { tip.style.display = "none"; kryss.setAttribute("visibility","hidden"); tipLåst = false; };
   svg.addEventListener("pointermove", vis); svg.addEventListener("pointerdown", vis);
-  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; kryss.setAttribute("visibility","hidden"); });
+  svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") skjul(); });
+  skjulTip = skjul;
 }
+let tipLåst = false, skjulTip = () => {};
+document.addEventListener("pointerdown", (e) => { if (tipLåst && !e.target.closest("#linjeSvg")) skjulTip(); });
+addEventListener("scroll", () => { if (tipLåst) skjulTip(); }, { passive: true });
 function niceStep(max){ const r = max/4, p = Math.pow(10, Math.floor(Math.log10(r))); const n = r/p; return (n<1.5?1:n<3.5?2:n<7.5?5:10)*p; }
 
 function tegnKategorier(na, fjor){
