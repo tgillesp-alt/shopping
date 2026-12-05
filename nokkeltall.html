@@ -632,8 +632,17 @@ async function tegnManeder(til){
     const oms = sumMnd(ym,"salg"), omsF = sumMnd(f,"salg"), vk = sumMnd(ym,"varekost"), l = sumMnd(ym,"lonn");
     const tips = maned.filter(r => r.maned.slice(0,7) === ym && r.gruppe === "annet" && r.kategori === "Tips").reduce((s,r) => s + Number(r.belop_kr||0), 0);
     const a = sumMnd(ym,"annet") - tips;
-    const e = omsF ? (oms-omsF)/omsF : null;
-    html += `<tr><td>${MND[d.getMonth()].slice(0,3)} ${d.getFullYear()}</td><td>${oms?kr(oms):"–"}</td>
+    let omsSml = omsF, merk = "";
+    // Inneværende måned: sammenlign med samme dager i fjor, ikke hele fjorårsmåneden
+    if (d.getFullYear() === idag().getFullYear() && d.getMonth() === idag().getMonth()){
+      const t = idag();
+      try {
+        const r = await rpc("fiken_periode", { fra: iso(new Date(t.getFullYear()-1, t.getMonth(), 1)), til: iso(new Date(t.getFullYear()-1, t.getMonth(), t.getDate())) });
+        omsSml = sumG(r, "salg"); merk = ` <span class="note">t.o.m. ${t.getDate()}.</span>`;
+      } catch {}
+    }
+    const e = omsSml ? (oms-omsSml)/omsSml : null;
+    html += `<tr><td>${MND[d.getMonth()].slice(0,3)} ${d.getFullYear()}${merk}</td><td>${oms?kr(oms):"–"}</td>
       <td>${e==null||!oms?"–":`<span class="${e>=0?"up":"down"}">${e>=0?"+":"−"}${pct(Math.abs(e))}</span>`}</td>
       ${tipsPass ? `<td>${tipsMnd[ym] ? kr(tipsMnd[ym]) : "–"}</td>` : ""}
       <td>${oms?pct(vk/oms):"–"}</td><td>${oms?pct(l/oms):"–"}</td><td>${oms?pct((vk+l)/oms):"–"}</td><td>${oms?pct(a/oms):"–"}</td><td>${oms?pct((oms-vk-l-a)/oms):"–"}</td></tr>`;
