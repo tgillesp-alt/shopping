@@ -147,9 +147,9 @@
   </section>
 
   <section>
-    <h2>Matkost per måned</h2>
+    <h2 id="matTittel">Matkost per måned</h2>
     <div class="scroll"><table id="matTab"></table></div>
-    <div class="note">Varekost mat delt på matomsetning. Enkeltmåneder svinger med når fakturaene bokføres, så følg helst snittet for siste 3 måneder. Pp = prosentpoeng.</div>
+    <div class="note">Følger kategorien du velger under «Innkjøp per leverandør». Varekost for kategorien delt på omsetningen i samme kategori. Enkeltmåneder svinger med når fakturaene bokføres, så følg helst snittet for siste 3 måneder. Pp = prosentpoeng.</div>
   </section>
 
   <section>
@@ -751,15 +751,20 @@ async function tegnManeder(til){
 }
 
 function tegnMatkost(slutt, ymOf){
-  const KAT = "Mat";
-  const v = (ym, g) => maned.filter(r => r.maned.slice(0,7) === ym && r.gruppe === g && r.kategori === KAT)
+  const KAT = levKat || null;
+  const v = (ym, g) => maned.filter(r => r.maned.slice(0,7) === ym && r.gruppe === g && (!KAT || r.kategori === KAT))
     .reduce((s,r) => s + Number(r.belop_kr||0), 0);
+  const navn = KAT ? KAT.toLowerCase() : "";
+  const tittel = !KAT ? "Varekost per måned – alt" : KAT === "Mat" ? "Matkost per måned" : `Varekost per måned – ${KAT}`;
+  $("matTittel").textContent = tittel;
+  const hO = KAT ? (KAT === "Mat" ? "Matomsetning" : `Omsetning ${navn}`) : "Omsetning", hK = KAT ? (KAT === "Mat" ? "Matinnkjøp" : `Innkjøp ${navn}`) : "Varekost";
+  const hP = KAT === "Mat" ? "Matkost %" : "Varekost %";
   const mnd = (i) => new Date(slutt.getFullYear(), slutt.getMonth()-i, 1);
   const andel = (o, k) => o ? k/o : null;
   const pp = (a, b) => (a == null || b == null) ? "–"
     : `<span class="${a<=b?"up":"down"}">${a<=b?"−":"+"}${Math.abs((a-b)*100).toLocaleString("nb-NO",{maximumFractionDigits:1})} pp</span>`;
   const iDag = ymOf(new Date());
-  let html = `<tr><th>Måned</th><th>Matomsetning</th><th>Matinnkjøp</th><th>Matkost %</th><th>I fjor</th><th>Endring</th><th>Snitt 3 mnd</th></tr>`;
+  let html = `<tr><th>Måned</th><th>${hO}</th><th>${hK}</th><th>${hP}</th><th>I fjor</th><th>Endring</th><th>Snitt 3 mnd</th></tr>`;
   for (let i=0; i<13; i++){
     const d = mnd(i), ym = ymOf(d), f = ymOf(new Date(d.getFullYear()-1, d.getMonth(), 1));
     const o = v(ym,"salg"), k = v(ym,"varekost"), oF = v(f,"salg"), kF = v(f,"varekost");
@@ -1159,7 +1164,7 @@ async function tegnBudsjettMotFaktisk(){
 // ---- Faner ----
 const FANE_FOR = [
   [/^Omsetning per|^Siste 13/, "oversikt"],
-  [/^Per kategori|^Innkjøp per|^Matkost/, "varekost"],
+  [/^Per kategori|^Innkjøp per|^Matkost|^Varekost per|^[A-ZÆØÅ][a-zæøå]+kost per måned/, "varekost"],
   [/^Andre driftskostnader/, "adk"],
   [/^Budsjett/, "budsjett"],
   [/^Pris|^Koblede/, "priser"],
