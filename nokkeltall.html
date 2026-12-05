@@ -390,6 +390,14 @@ async function tegnSerie(fra, til){
   else { for (let d = new Date(fra); d <= til; d = new Date(d.getFullYear(), d.getMonth(), d.getDate()+1)) keys.push(iso(d)); }
   const fjorKey = (k) => { const d = parse(k); return perMnd ? iso(new Date(d.getFullYear()-1, d.getMonth(), 1)) : iso(minus364(d)); };
   let a = keys.map(k => A[k] || 0), b = keys.map(k => B[fjorKey(k)] || 0);
+  // Måneder som ikke er hele (første/siste måned i perioden) – vises med åpent punkt og stiplet linje
+  const sisteDag = (d) => new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
+  const delvis = keys.map((k,i) => {
+    if (!perMnd) return null;
+    const d = parse(k), sist = i === keys.length-1, forst = i === 0;
+    const f = forst ? fra.getDate() : 1, t = sist && til < new Date(d.getFullYear(), d.getMonth(), sisteDag(d)) ? til.getDate() : sisteDag(d);
+    return (f > 1 || t < sisteDag(d)) ? `${f}.–${t}.` : null;
+  });
   const akk = grafModus ? grafModus === "akk" : !perMnd;
   if (akk){ let x = 0, y = 0; a = a.map(v => x += v); b = b.map(v => y += v); }
   // Stengte dager (ingen omsetning) vises som brudd i linjen
@@ -426,10 +434,21 @@ async function tegnSerie(fra, til){
     if (i % hver && i !== keys.length-1) return;
     if (i !== keys.length-1 && keys.length-1-i < hver/2) return;
     const d = parse(k);
-    const lbl = perMnd ? MND[d.getMonth()].slice(0,3) + (d.getMonth()===0 || i===0 ? " " + String(d.getFullYear()).slice(2) : "") : d.getDate();
+    const lbl = perMnd ? MND[d.getMonth()].slice(0,3) + (d.getMonth()===0 || i===0 ? " " + String(d.getFullYear()).slice(2) : "") + (delvis[i] ? "*" : "") : d.getDate();
     g += `<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="10.5" fill="#a8a59d">${lbl}</text>`;
   });
-  const markører = (arr, c) => keys.length <= 31 && (perMnd || !akk) ? arr.map((v,i) => v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="${c}" stroke="#fff" stroke-width="2"/>`).join("") : "";
+  const markører = (arr, c) => keys.length <= 31 && (perMnd || !akk) ? arr.map((v,i) => v == null ? "" : delvis[i]
+    ? `<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="#fff" stroke="${c}" stroke-width="2"/>`
+    : `<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="${c}" stroke="#fff" stroke-width="2"/>`).join("") : "";
+  // Hele måneder tegnes som vanlig; strekket inn til en delvis måned tegnes stiplet og svakere
+  const hel = (arr) => arr.map((v,i) => delvis[i] ? null : v);
+  const delStrek = (arr, c, op) => keys.map((k,i) => {
+    if (!delvis[i] || arr[i] == null) return "";
+    const j = i === 0 ? 1 : i - 1;
+    if (j >= keys.length || arr[j] == null) return "";
+    return `<path d="M${X(j).toFixed(1)},${Y(arr[j]).toFixed(1)}L${X(i).toFixed(1)},${Y(arr[i]).toFixed(1)}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" opacity="${op}"/>`;
+  }).join("");
+  const delNotat = delvis.map((t,i) => t ? `${t} ${MND[parse(keys[i]).getMonth()].slice(0,3)}` : null).filter(Boolean);
   const sisteA = a[a.length-1], sisteB = b[b.length-1];
   el.innerHTML = `
     <div style="display:flex;gap:14px;font-size:12.5px;color:var(--ink2);margin:-4px 0 6px;flex-wrap:wrap">
@@ -440,13 +459,15 @@ async function tegnSerie(fra, til){
         <button data-g="akk" class="${akk?"on":""}" style="padding:4px 10px;font-size:12.5px">Akkumulert</button>
       </span>
       ${!perMnd ? `<span style="width:100%;font-size:12px;color:var(--muted)">Sammenlignet med samme ukedag i fjor${akk ? "" : " · stengte dager er utelatt"}</span>` : ""}
+      ${delNotat.length ? `<span style="width:100%;font-size:12px;color:var(--muted)">* Ufullstendig måned (åpent punkt): ${delNotat.join(" og ")}, sammenlignet med samme dager i fjor</span>` : ""}
       ${akk ? `<span style="width:100%">Hittil: <b>${kr(sisteA)}</b> · ${diff(sisteA,sisteB)==null?"–":`<span class="${sisteA>=sisteB?"up":"down"}">${sisteA>=sisteB?"+":"−"}${pct(Math.abs(diff(sisteA,sisteB)))}</span>`} mot i fjor</span>` : ""}
     </div>
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;touch-action:pan-y" id="linjeSvg">
       ${g}
       ${soyler ? soyleSvg() : `
-      <path d="${sti(b)}" fill="none" stroke="${C_FJ}" stroke-width="2" stroke-dasharray="5 4"/>
-      <path d="${sti(a)}" fill="none" stroke="${C_NA}" stroke-width="2"/>
+      <path d="${sti(hel(b))}" fill="none" stroke="${C_FJ}" stroke-width="2" stroke-dasharray="5 4"/>
+      <path d="${sti(hel(a))}" fill="none" stroke="${C_NA}" stroke-width="2"/>
+      ${delStrek(b, C_FJ, .5)}${delStrek(a, C_NA, .7)}
       ${markører(b, C_FJ)}${markører(a, C_NA)}`}
       <line id="kryss" y1="${pt}" y2="${H-pb}" stroke="#5a5855" stroke-width="1" visibility="hidden"/>
     </svg>`;
@@ -467,9 +488,10 @@ async function tegnSerie(fra, til){
     const d = parse(keys[i]), dd = diff(a[i], b[i]);
     const navn = akk ? "Til og med " + (perMnd ? MND[d.getMonth()] + " " + d.getFullYear() : d.toLocaleDateString("nb-NO",{day:"numeric",month:"short"}))
                      : (perMnd ? MND[d.getMonth()] + " " + d.getFullYear() : d.toLocaleDateString("nb-NO",{weekday:"short",day:"numeric",month:"short"}));
-    const fjNavn = perMnd ? String(d.getFullYear()-1) : minus364(d).toLocaleDateString("nb-NO",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+    const del = delvis[i] ? ` (${delvis[i]})` : "";
+    const fjNavn = perMnd ? String(d.getFullYear()-1) + del :minus364(d).toLocaleDateString("nb-NO",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
     const verdi = (v) => v == null ? "stengt" : kr(v);
-    tip.innerHTML = `<b>${navn}</b><br>${d.getFullYear()}: ${verdi(a[i])}<br>${fjNavn}: ${verdi(b[i])}<br>Endring: ${dd==null?"–":(dd>=0?"+":"−")+pct(Math.abs(dd))}`;
+    tip.innerHTML = `<b>${navn}${akk ? "" : del}</b><br>${d.getFullYear()}: ${verdi(a[i])}<br>${fjNavn}: ${verdi(b[i])}<br>Endring: ${dd==null?"–":(dd>=0?"+":"−")+pct(Math.abs(dd))}`;
     tip.style.display = "block";
     if (e.pointerType === "mouse"){
       tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
