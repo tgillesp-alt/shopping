@@ -249,6 +249,40 @@ function idag(){ const d = new Date(); d.setHours(0,0,0,0); return d; }
 // Siste dag med omsetning i Fiken. Perioder som går til «i dag» kuttes her,
 // så vi ikke sammenligner f.eks. 1.–4. des i år med 1.–5. des i fjor.
 let dataTil = null;
+const minus364 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 364);
+const helMnd = (fra, til) => fra.getDate() === 1 && til.getDate() === new Date(til.getFullYear(), til.getMonth()+1, 0).getDate();
+// Fjorårets sammenligningsperiode: hele måneder og lange perioder → samme datoer;
+// delvise måneder og korte perioder → samme ukedager (364 dager tilbake)
+function fjorFor(fra, til){
+  if (helMnd(fra, til) || dagerMellom(fra, til) > 62) return { fra: ettAarFor(fra), til: ettAarFor(til), ukedag: false };
+  return { fra: minus364(fra), til: minus364(til), ukedag: true };
+}
+// Omsetning per dag, hentet i månedsbiter (holder seg under radgrensen) og mellomlagret
+const APEN_MIN = 500;   // en dag med minst 500 kr i salg regnes som åpningsdag
+const dagCache = new Map();
+async function dagSalg(fra, til){
+  const biter = [];
+  for (let s = new Date(fra); s <= til; s = new Date(s.getFullYear(), s.getMonth()+1, 1)){
+    const e = new Date(s.getFullYear(), s.getMonth()+1, 0);
+    biter.push([new Date(s), e < til ? e : new Date(til)]);
+  }
+  const deler = await Promise.all(biter.map(([a,b]) => {
+    const k = iso(a) + "|" + iso(b);
+    if (!dagCache.has(k)) dagCache.set(k, rpc("fiken_salg_serie", { fra: iso(a), til: iso(b), intervall: "day" }).catch(e => { dagCache.delete(k); throw e; }));
+    return dagCache.get(k);
+  }));
+  const m = {};
+  deler.flat().forEach(r => { const k = String(r.periode).slice(0,10); m[k] = (m[k]||0) + Number(r.belop_kr||0); });
+  return m;
+}
+function apne(m, fra, til){
+  let sum = 0, dager = 0;
+  for (let d = new Date(fra); d <= til; d = new Date(d.getFullYear(), d.getMonth(), d.getDate()+1)){
+    const v = m[iso(d)] || 0; sum += v; if (v >= APEN_MIN) dager++;
+  }
+  return { sum, dager, perDag: dager ? sum / dager : null };
+}
+const kortDag = (d) => d.toLocaleDateString("nb-NO",{weekday:"short"}).replace(".","") + " " + d.getDate() + ".";
 function sisteDataDag(){ const t = idag(); return dataTil && dataTil < t ? dataTil : t; }
 async function hentDataTil(){
   const t = idag();
@@ -327,8 +361,8 @@ async function tegn(){
   if (!periode){ $("periodeTekst").textContent = "Velg fra- og til-dato."; return; }
 
   const { fra, til } = periode;
-  const fraF = ettAarFor(fra), tilF = ettAarFor(til);
-  $("periodeTekst").textContent = `${fmtDato(fra)} – ${fmtDato(til)} · sammenlignet med ${fmtDato(fraF)} – ${fmtDato(tilF)}`
+  const fj = fjorFor(fra, til), fraF = fj.fra, tilF = fj.til;
+  $("periodeTekst").textContent = `${fmtDato(fra)} – ${fmtDato(til)} · sammenlignet med ${fj.ukedag ? kortDag(fraF) + " " : ""}${fmtDato(fraF)} – ${fj.ukedag ? kortDag(tilF) + " " : ""}${fmtDato(tilF)}${fj.ukedag ? " (samme ukedager)" : ""}`
     + (periode.avkortet ? " · Perioden går frem i tid, så tallene gjelder til og med i dag." : "")
     + (dataTil && til.getTime() === dataTil.getTime() && dataTil < idag() ? ` · Siste dag med omsetning i Fiken: ${fmtDato(dataTil)}` : "");
 
@@ -346,6 +380,10 @@ async function tegn(){
   }
 
   await hentTipsPeriode(fra, til);
+  let apA = null, apB = null;
+  try { const [mA, mB] = await Promise.all([dagSalg(fra, til), dagSalg(fraF, tilF)]); apA = apne(mA, fra, til); apB = apne(mB, fraF, tilF); } catch {}
+  const apLinje = !apA ? "" : `<br>Åpningsdager ${apA.dager}${apB ? ` (i fjor ${apB.dager})` : ""} · ${apA.perDag ? kr(apA.perDag) + "/dag" : "–"}`
+    + (apA.perDag && apB?.perDag ? ` · <span class="${apA.perDag>=apB.perDag?"up":"down"}">${apA.perDag>=apB.perDag?"+":"−"}${pct(Math.abs(apA.perDag/apB.perDag-1))}</span> per dag` : "");
   const oms = sumG(na,"salg"), vk = sumG(na,"varekost"), lonn = sumG(na,"lonn");
   const omsF = sumG(fjor,"salg"), vkF = sumG(fjor,"varekost"), lonnF = sumG(fjor,"lonn");
   const adkAv = (r) => sumG(r,"annet") - sumG(r,"annet","Tips");
@@ -364,7 +402,7 @@ async function tegn(){
   const pp = (a, b) => (a == null || b == null) ? "" : ` · i fjor ${pct(b)}`;
   $("tiles").innerHTML = [
     tile("Omsetning", kr(oms),
-      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + bLinje(oms, bud?.salg, false) + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}` : "")),
+      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + apLinje + bLinje(oms, bud?.salg, false) + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}` : "")),
     tile("Varekost", pct(oms ? vk/oms : null), kr(vk) + pp(oms, omsF ? vkF/omsF : null) + bPst(vk, bud?.varekost)),
     tile("Lønnskost", pct(oms ? lonn/oms : null), kr(lonn) + pp(oms, omsF ? lonnF/omsF : null) + bPst(lonn, bud?.lonn)),
     tile("Prime cost", pct(oms ? (vk+lonn)/oms : null), "Varekost + lønn" + pp(oms, omsF ? (vkF+lonnF)/omsF : null)),
@@ -386,36 +424,32 @@ async function tegn(){
 const tile = (l,v,s) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`;
 
 let grafModus = null;
-const minus364 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 364);
 try { grafModus = localStorage.getItem("nokkeltall-graf"); } catch {}
 async function tegnSerie(fra, til){
   const dager = dagerMellom(fra, til);
   const perMnd = dager > 62;
-  const iv = perMnd ? "month" : "day";
-  let na = [], fj = [];
-  try {
-    [na, fj] = await Promise.all([
-      rpc("fiken_salg_serie", { fra: iso(fra), til: iso(til), intervall: iv }),
-      rpc("fiken_salg_serie", perMnd
-        ? { fra: iso(ettAarFor(fra)), til: iso(ettAarFor(til)), intervall: iv }
-        : { fra: iso(minus364(fra)), til: iso(minus364(til)), intervall: iv }),
-    ]);
-  } catch(e){ $("chart").innerHTML = `<div class="note">Feil: ${e.message}</div>`; $("axis").innerHTML = ""; return; }
-  const sum = (rader) => { const m = {}; rader.forEach(r => { const k = String(r.periode).slice(0,10); m[k] = (m[k]||0) + Number(r.belop_kr||0); }); return m; };
-  const A = sum(na), B = sum(fj);
   const keys = [];
   if (perMnd){ for (let d = new Date(fra.getFullYear(), fra.getMonth(), 1); d <= til; d = new Date(d.getFullYear(), d.getMonth()+1, 1)) keys.push(iso(d)); }
   else { for (let d = new Date(fra); d <= til; d = new Date(d.getFullYear(), d.getMonth(), d.getDate()+1)) keys.push(iso(d)); }
-  const fjorKey = (k) => { const d = parse(k); return perMnd ? iso(new Date(d.getFullYear()-1, d.getMonth(), 1)) : iso(minus364(d)); };
-  let a = keys.map(k => A[k] || 0), b = keys.map(k => B[fjorKey(k)] || 0);
+  // Hver måned: periode i år og sammenligningsperiode i fjor (delvis måned → samme ukedager)
+  const mnd = perMnd ? keys.map((k,i) => {
+    const d = parse(k), ms = i === 0 ? new Date(fra) : d, me0 = new Date(d.getFullYear(), d.getMonth()+1, 0), me = me0 > til ? new Date(til) : me0;
+    const fjp = fjorFor(ms, me);
+    return { fra: ms, til: me, fjFra: fjp.fra, fjTil: fjp.til, delvis: helMnd(ms, me) ? null : `${ms.getDate()}.–${me.getDate()}.`, ukedag: fjp.ukedag };
+  }) : null;
+  let A, B;
+  try {
+    const fjFra = perMnd ? new Date(Math.min(...mnd.map(m => m.fjFra))) : minus364(fra);
+    const fjTil = perMnd ? new Date(Math.max(...mnd.map(m => m.fjTil))) : minus364(til);
+    [A, B] = await Promise.all([dagSalg(fra, til), dagSalg(fjFra, fjTil)]);
+  } catch(e){ $("chart").innerHTML = `<div class="note">Feil: ${e.message}</div>`; $("axis").innerHTML = ""; return; }
+  let a, b, apA = null, apB = null;
+  if (perMnd){
+    apA = mnd.map(m => apne(A, m.fra, m.til)); apB = mnd.map(m => apne(B, m.fjFra, m.fjTil));
+    a = apA.map(x => x.sum); b = apB.map(x => x.sum);
+  } else { a = keys.map(k => A[k] || 0); b = keys.map(k => B[iso(minus364(parse(k)))] || 0); }
   // Måneder som ikke er hele (første/siste måned i perioden) – vises med åpent punkt og stiplet linje
-  const sisteDag = (d) => new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
-  const delvis = keys.map((k,i) => {
-    if (!perMnd) return null;
-    const d = parse(k), sist = i === keys.length-1, forst = i === 0;
-    const f = forst ? fra.getDate() : 1, t = sist && til < new Date(d.getFullYear(), d.getMonth(), sisteDag(d)) ? til.getDate() : sisteDag(d);
-    return (f > 1 || t < sisteDag(d)) ? `${f}.–${t}.` : null;
-  });
+  const delvis = keys.map((k,i) => perMnd ? mnd[i].delvis : null);
   const akk = grafModus ? grafModus === "akk" : !perMnd;
   if (akk){ let x = 0, y = 0; a = a.map(v => x += v); b = b.map(v => y += v); }
   // Stengte dager (ingen omsetning) vises som brudd i linjen
@@ -466,7 +500,8 @@ async function tegnSerie(fra, til){
     if (j >= keys.length || arr[j] == null) return "";
     return `<path d="M${X(j).toFixed(1)},${Y(arr[j]).toFixed(1)}L${X(i).toFixed(1)},${Y(arr[i]).toFixed(1)}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" opacity="${op}"/>`;
   }).join("");
-  const delNotat = delvis.map((t,i) => t ? `${t} ${MND[parse(keys[i]).getMonth()].slice(0,3)}` : null).filter(Boolean);
+  const fjTekst = (i) => `${kortDag(mnd[i].fjFra)}–${kortDag(mnd[i].fjTil)} ${MND[mnd[i].fjTil.getMonth()].slice(0,3)} ${mnd[i].fjTil.getFullYear()}`;
+  const delNotat = delvis.map((t,i) => t ? (mnd[i].ukedag ? `${kortDag(mnd[i].fra)}–${kortDag(mnd[i].til)}` : t) + ` ${MND[parse(keys[i]).getMonth()].slice(0,3)}` + (mnd[i].ukedag ? ` mot ${fjTekst(i)}` : "") : null).filter(Boolean);
   const sisteA = a[a.length-1], sisteB = b[b.length-1];
   el.innerHTML = `
     <div style="display:flex;gap:14px;font-size:12.5px;color:var(--ink2);margin:-4px 0 6px;flex-wrap:wrap">
@@ -477,7 +512,7 @@ async function tegnSerie(fra, til){
         <button data-g="akk" class="${akk?"on":""}" style="padding:4px 10px;font-size:12.5px">Akkumulert</button>
       </span>
       ${!perMnd ? `<span style="width:100%;font-size:12px;color:var(--muted)">Sammenlignet med samme ukedag i fjor${akk ? "" : " · stengte dager er utelatt"}</span>` : ""}
-      ${delNotat.length ? `<span style="width:100%;font-size:12px;color:var(--muted)">* Ufullstendig måned (åpent punkt): ${delNotat.join(" og ")}, sammenlignet med samme dager i fjor</span>` : ""}
+      ${delNotat.length ? `<span style="width:100%;font-size:12px;color:var(--muted)">* Ufullstendig måned (åpent punkt): ${delNotat.join(" og ")} (samme ukedager i fjor)</span>` : ""}
       ${akk ? `<span style="width:100%">Hittil: <b>${kr(sisteA)}</b> · ${diff(sisteA,sisteB)==null?"–":`<span class="${sisteA>=sisteB?"up":"down"}">${sisteA>=sisteB?"+":"−"}${pct(Math.abs(diff(sisteA,sisteB)))}</span>`} mot i fjor</span>` : ""}
     </div>
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;touch-action:pan-y" id="linjeSvg">
@@ -507,9 +542,14 @@ async function tegnSerie(fra, til){
     const navn = akk ? "Til og med " + (perMnd ? MND[d.getMonth()] + " " + d.getFullYear() : d.toLocaleDateString("nb-NO",{day:"numeric",month:"short"}))
                      : (perMnd ? MND[d.getMonth()] + " " + d.getFullYear() : d.toLocaleDateString("nb-NO",{weekday:"short",day:"numeric",month:"short"}));
     const del = delvis[i] ? ` (${delvis[i]})` : "";
-    const fjNavn = perMnd ? String(d.getFullYear()-1) + del :minus364(d).toLocaleDateString("nb-NO",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+    const fjNavn = perMnd ? (mnd[i].ukedag && !akk ? fjTekst(i) : String(d.getFullYear()-1) + (akk ? "" : del)) :minus364(d).toLocaleDateString("nb-NO",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
     const verdi = (v) => v == null ? "stengt" : kr(v);
-    tip.innerHTML = `<b>${navn}${akk ? "" : del}</b><br>${d.getFullYear()}: ${verdi(a[i])}<br>${fjNavn}: ${verdi(b[i])}<br>Endring: ${dd==null?"–":(dd>=0?"+":"−")+pct(Math.abs(dd))}`;
+    const ap = perMnd && !akk && apA ? (() => {
+      const x = apA[i], y = apB[i], e = x.perDag && y.perDag ? x.perDag / y.perDag - 1 : null;
+      return `<br>Åpningsdager: ${x.dager} · i fjor ${y.dager}<br>Per åpningsdag: ${x.perDag ? kr(x.perDag) : "–"} · i fjor ${y.perDag ? kr(y.perDag) : "–"}`
+        + (e == null ? "" : ` (${e>=0?"+":"−"}${pct(Math.abs(e))})`);
+    })() : "";
+    tip.innerHTML = `<b>${navn}${akk ? "" : del}</b><br>${d.getFullYear()}: ${verdi(a[i])}<br>${fjNavn}: ${verdi(b[i])}<br>Endring: ${dd==null?"–":(dd>=0?"+":"−")+pct(Math.abs(dd))}${ap}`;
     tip.style.display = "block";
     if (e.pointerType === "mouse"){
       tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
@@ -560,7 +600,7 @@ async function tegnLeverandorer(na, fjor){
   try {
     [na2, fj2] = await Promise.all([
       rpc("fiken_leverandorer", { fra: iso(fra), til: iso(til), kat: levKat || null }),
-      rpc("fiken_leverandorer", { fra: iso(ettAarFor(fra)), til: iso(ettAarFor(til)), kat: levKat || null }),
+      rpc("fiken_leverandorer", { fra: iso(fjorFor(fra, til).fra), til: iso(fjorFor(fra, til).til), kat: levKat || null }),
     ]);
   } catch(e){ $("levTab").innerHTML = `<tr><td class="note">Ikke tilgjengelig ennå: ${e.message}</td></tr>`; return; }
   const sumLev = (rader) => { const m = {}; rader.forEach(r => { const x = (m[r.leverandor] ??= { b:0, f:0 }); x.b += Number(r.belop_kr||0); x.f += Number(r.fakturaer||0); }); return m; };
@@ -589,7 +629,7 @@ async function tegnAdk(oms, omsF){
   try {
     [a, b] = await Promise.all([
       rpc("fiken_adk", { fra: iso(fra), til: iso(til) }),
-      rpc("fiken_adk", { fra: iso(ettAarFor(fra)), til: iso(ettAarFor(til)) }),
+      rpc("fiken_adk", { fra: iso(fjorFor(fra, til).fra), til: iso(fjorFor(fra, til).til) }),
     ]);
   } catch(e){ $("adkTab").innerHTML = `<tr><td class="note">Ikke tilgjengelig ennå: ${e.message}</td></tr>`; return; }
   const m = {};
@@ -665,7 +705,11 @@ async function tegnManeder(til){
   catch(e){ maned = []; $("mndTab").innerHTML = `<tr><td class="note">Feil: ${e.message}</td></tr>`; return; }
   const sumMnd = (ym, g) => maned.filter(r => r.maned.slice(0,7) === ym && r.gruppe === g).reduce((s,r) => s + Number(r.belop_kr||0), 0);
   const ymOf = (d) => iso(d).slice(0,7);
-  let html = `<tr><th>Måned</th><th>Omsetning</th><th>Mot i fjor</th>${tipsPass ? "<th>Tips</th>" : ""}<th>Varekost %</th><th>Lønn %</th><th>Prime %</th><th>ADK %</th><th>Resultat %</th></tr>`;
+  let html = `<tr><th>Måned</th><th>Omsetning</th><th>Mot i fjor</th><th>Per åpn.dag</th>${tipsPass ? "<th>Tips</th>" : ""}<th>Varekost %</th><th>Lønn %</th><th>Prime %</th><th>ADK %</th><th>Resultat %</th></tr>`;
+  // Dagtall for åpningsdager: 13 måneder i år + tilsvarende i fjor (pluss en uke for ukedagsforskyvning)
+  let DA = null;
+  const sluttDag = new Date(slutt.getFullYear(), slutt.getMonth()+1, 0), sd = sisteDataDag();
+  try { DA = await dagSalg(new Date(slutt.getFullYear()-1, slutt.getMonth()-12, 1), sd < sluttDag ? sd : sluttDag); } catch {}
   for (let i=0; i<13; i++){
     const d = new Date(slutt.getFullYear(), slutt.getMonth()-i, 1), ym = ymOf(d);
     const f = ymOf(new Date(d.getFullYear()-1, d.getMonth(), 1));
@@ -673,17 +717,31 @@ async function tegnManeder(til){
     const tips = maned.filter(r => r.maned.slice(0,7) === ym && r.gruppe === "annet" && r.kategori === "Tips").reduce((s,r) => s + Number(r.belop_kr||0), 0);
     const a = sumMnd(ym,"annet") - tips;
     let omsSml = omsF, merk = "";
-    // Inneværende måned: sammenlign med samme dager i fjor, ikke hele fjorårsmåneden
+    const me = new Date(d.getFullYear(), d.getMonth()+1, 0);
+    let pFra = d, pTil = me, fp = { fra: new Date(d.getFullYear()-1, d.getMonth(), 1), til: new Date(d.getFullYear()-1, d.getMonth()+1, 0) };
+    // Inneværende måned: sammenlign med samme ukedager i fjor, ikke hele fjorårsmåneden
     if (d.getFullYear() === idag().getFullYear() && d.getMonth() === idag().getMonth()){
       const t = sisteDataDag();
-      try {
-        const r = await rpc("fiken_periode", { fra: iso(new Date(t.getFullYear()-1, t.getMonth(), 1)), til: iso(new Date(t.getFullYear()-1, t.getMonth(), t.getDate())) });
-        omsSml = sumG(r, "salg"); merk = ` <span class="note">t.o.m. ${t.getDate()}.</span>`;
-      } catch {}
+      if (t >= d){
+        pTil = t; fp = fjorFor(d, t);
+        try {
+          const r = await rpc("fiken_periode", { fra: iso(fp.fra), til: iso(fp.til) });
+          omsSml = sumG(r, "salg"); merk = ` <span class="note">t.o.m. ${t.getDate()}.</span>`;
+        } catch {}
+      }
+    }
+    let perDag = "–";
+    if (DA){
+      const x = apne(DA, pFra, pTil), y = apne(DA, fp.fra, fp.til);
+      if (x.perDag){
+        const ed = y.perDag ? x.perDag / y.perDag - 1 : null;
+        perDag = `${kr(x.perDag)} <span class="note">(${x.dager} d)</span>` + (ed == null ? "" : `<br><span class="${ed>=0?"up":"down"}" style="font-size:12px">${ed>=0?"+":"−"}${pct(Math.abs(ed))}</span>`);
+      }
     }
     const e = omsSml ? (oms-omsSml)/omsSml : null;
     html += `<tr><td>${MND[d.getMonth()].slice(0,3)} ${d.getFullYear()}${merk}</td><td>${oms?kr(oms):"–"}</td>
       <td>${e==null||!oms?"–":`<span class="${e>=0?"up":"down"}">${e>=0?"+":"−"}${pct(Math.abs(e))}</span>`}</td>
+      <td>${perDag}</td>
       ${tipsPass ? `<td>${tipsMnd[ym] ? kr(tipsMnd[ym]) : "–"}</td>` : ""}
       <td>${oms?pct(vk/oms):"–"}</td><td>${oms?pct(l/oms):"–"}</td><td>${oms?pct((vk+l)/oms):"–"}</td><td>${oms?pct(a/oms):"–"}</td><td>${oms?pct((oms-vk-l-a)/oms):"–"}</td></tr>`;
   }
