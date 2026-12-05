@@ -246,19 +246,35 @@ let periode = null;   // { fra: Date, til: Date }
 let maned = [];       // rader fra fiken_maned (13-månedstabellen)
 
 function idag(){ const d = new Date(); d.setHours(0,0,0,0); return d; }
+// Siste dag med omsetning i Fiken. Perioder som går til «i dag» kuttes her,
+// så vi ikke sammenligner f.eks. 1.–4. des i år med 1.–5. des i fjor.
+let dataTil = null;
+function sisteDataDag(){ const t = idag(); return dataTil && dataTil < t ? dataTil : t; }
+async function hentDataTil(){
+  const t = idag();
+  try {
+    const r = await rpc("fiken_salg_serie", { fra: iso(new Date(t.getFullYear(), t.getMonth(), t.getDate()-30)), til: iso(t), intervall: "day" });
+    const m = {}; r.forEach(x => { const k = String(x.periode).slice(0,10); m[k] = (m[k]||0) + Number(x.belop_kr||0); });
+    const dager = Object.keys(m).filter(k => Math.abs(m[k]) >= 1).sort();
+    dataTil = dager.length ? parse(dager[dager.length-1]) : null;
+  } catch { dataTil = null; }
+}
 
 function beregnPeriode(){
+  // Kutt ved siste dag med tall, men aldri før periodens start (da brukes i dag)
+  const kutt = (fra, til) => { const d = sisteDataDag(), i = idag(), t = d >= fra ? d : i; return til > t ? t : til; };
   const t = idag();
   if (modus === "mnd"){
     const fra = new Date(valgtMnd), slutt = new Date(valgtMnd.getFullYear(), valgtMnd.getMonth()+1, 0);
-    periode = { fra, til: slutt < t ? slutt : t };
+    periode = { fra, til: kutt(fra, slutt) };
   } else if (modus === "aar"){
-    periode = { fra: new Date(t.getFullYear(), 0, 1), til: t };
+    const fra = new Date(t.getFullYear(), 0, 1);
+    periode = { fra, til: kutt(fra, t) };
   } else {
     const f = $("fraDato").value, ti = $("tilDato").value;
     if (f && ti && f <= ti){
-      const tilD = parse(ti);
-      periode = { fra: parse(f), til: tilD > t ? t : tilD, avkortet: tilD > t };
+      const fra = parse(f), tilD = parse(ti);
+      periode = { fra, til: kutt(fra, tilD), avkortet: tilD > t };
     }
   }
 }
@@ -281,6 +297,7 @@ $("loginBtn").onclick = async () => {
 };
 
 async function lastAlt(){
+  await hentDataTil();
   beregnPeriode();
   const { data: logg } = await sb.from("fiken_synklogg").select("*").order("kjort",{ascending:false}).limit(1);
   if (logg && logg[0]){
@@ -312,7 +329,8 @@ async function tegn(){
   const { fra, til } = periode;
   const fraF = ettAarFor(fra), tilF = ettAarFor(til);
   $("periodeTekst").textContent = `${fmtDato(fra)} – ${fmtDato(til)} · sammenlignet med ${fmtDato(fraF)} – ${fmtDato(tilF)}`
-    + (periode.avkortet ? " · Perioden går frem i tid, så tallene gjelder til og med i dag." : "");
+    + (periode.avkortet ? " · Perioden går frem i tid, så tallene gjelder til og med i dag." : "")
+    + (dataTil && til.getTime() === dataTil.getTime() && dataTil < idag() ? ` · Siste dag med omsetning i Fiken: ${fmtDato(dataTil)}` : "");
 
   let na, fjor;
   try {
@@ -657,7 +675,7 @@ async function tegnManeder(til){
     let omsSml = omsF, merk = "";
     // Inneværende måned: sammenlign med samme dager i fjor, ikke hele fjorårsmåneden
     if (d.getFullYear() === idag().getFullYear() && d.getMonth() === idag().getMonth()){
-      const t = idag();
+      const t = sisteDataDag();
       try {
         const r = await rpc("fiken_periode", { fra: iso(new Date(t.getFullYear()-1, t.getMonth(), 1)), til: iso(new Date(t.getFullYear()-1, t.getMonth(), t.getDate())) });
         omsSml = sumG(r, "salg"); merk = ` <span class="note">t.o.m. ${t.getDate()}.</span>`;
