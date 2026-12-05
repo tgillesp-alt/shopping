@@ -402,7 +402,7 @@ async function tegn(){
   const pp = (a, b) => (a == null || b == null) ? "" : ` · i fjor ${pct(b)}`;
   $("tiles").innerHTML = [
     tile("Omsetning", kr(oms),
-      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + apLinje + bLinje(oms, bud?.salg, false) + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}` : "")),
+      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + apLinje + bLinje(oms, bud?.salg, false) + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}${oms ? ` · ${pct(tipsPeriode/(oms*1.25))} av brutto` : ""}` : "")),
     tile("Varekost", pct(oms ? vk/oms : null), kr(vk) + pp(oms, omsF ? vkF/omsF : null) + bPst(vk, bud?.varekost)),
     tile("Lønnskost", pct(oms ? lonn/oms : null), kr(lonn) + pp(oms, omsF ? lonnF/omsF : null) + bPst(lonn, bud?.lonn)),
     tile("Prime cost", pct(oms ? (vk+lonn)/oms : null), "Varekost + lønn" + pp(oms, omsF ? (vkF+lonnF)/omsF : null)),
@@ -705,7 +705,7 @@ async function tegnManeder(til){
   catch(e){ maned = []; $("mndTab").innerHTML = `<tr><td class="note">Feil: ${e.message}</td></tr>`; return; }
   const sumMnd = (ym, g) => maned.filter(r => r.maned.slice(0,7) === ym && r.gruppe === g).reduce((s,r) => s + Number(r.belop_kr||0), 0);
   const ymOf = (d) => iso(d).slice(0,7);
-  let html = `<tr><th>Måned</th><th>Omsetning</th><th>Mot i fjor</th><th>Per åpn.dag</th>${tipsPass ? "<th>Tips</th>" : ""}<th>Varekost %</th><th>Lønn %</th><th>Prime %</th><th>ADK %</th><th>Resultat %</th></tr>`;
+  let html = `<tr><th>Måned</th><th>Omsetning</th><th>Mot i fjor</th><th>Per åpn.dag</th>${tipsPass ? "<th>Tips</th><th>Tips % av brutto</th>" : ""}<th>Varekost %</th><th>Lønn %</th><th>Prime %</th><th>ADK %</th><th>Resultat %</th></tr>`;
   // Dagtall for åpningsdager: 13 måneder i år + tilsvarende i fjor (pluss en uke for ukedagsforskyvning)
   let DA = null;
   const sluttDag = new Date(slutt.getFullYear(), slutt.getMonth()+1, 0), sd = sisteDataDag();
@@ -742,7 +742,7 @@ async function tegnManeder(til){
     html += `<tr><td>${MND[d.getMonth()].slice(0,3)} ${d.getFullYear()}${merk}</td><td>${oms?kr(oms):"–"}</td>
       <td>${e==null||!oms?"–":`<span class="${e>=0?"up":"down"}">${e>=0?"+":"−"}${pct(Math.abs(e))}</span>`}</td>
       <td>${perDag}</td>
-      ${tipsPass ? `<td>${tipsMnd[ym] ? kr(tipsMnd[ym]) : "–"}</td>` : ""}
+      ${tipsPass ? `<td>${tipsMnd[ym] ? kr(tipsMnd[ym]) : "–"}</td><td>${tipsMnd[ym] && oms ? pct(tipsMnd[ym]/(oms*1.25)) : "–"}</td>` : ""}
       <td>${oms?pct(vk/oms):"–"}</td><td>${oms?pct(l/oms):"–"}</td><td>${oms?pct((vk+l)/oms):"–"}</td><td>${oms?pct(a/oms):"–"}</td><td>${oms?pct((oms-vk-l-a)/oms):"–"}</td></tr>`;
   }
   $("mndTab").innerHTML = html;
