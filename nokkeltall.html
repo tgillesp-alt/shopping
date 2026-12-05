@@ -607,7 +607,8 @@ async function tegnLeverandorer(na, fjor){
   const a = sumLev(na2), b = sumLev(fj2);
   const navn = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort((x,y) => (a[y]?.b||0) - (a[x]?.b||0));
   const tot = Object.values(a).reduce((s,x)=>s+x.b,0), totF = Object.values(b).reduce((s,x)=>s+x.b,0);
-  const endr = (x,y) => !y ? "–" : `<span class="${x<=y?"up":"down"}">${x>=y?"+":"−"}${pct(Math.abs((x-y)/y))}</span>`;
+  // Nøytral farge: mer eller mindre innkjøp hos en leverandør er verken bra eller dårlig i seg selv
+  const endr = (x,y) => !y ? "–" : `${x>=y?"+":"−"}${pct(Math.abs((x-y)/y))}`;
   const vis = navn.slice(0, 15), rest = navn.slice(15);
   let html = `<tr><th>Leverandør</th><th>Innkjøp</th><th>Andel</th><th>I fjor</th><th>Endring</th><th>Fakturaer</th></tr>`;
   html += vis.map(n => { const x = a[n]||{b:0,f:0}, y = b[n]||{b:0}; return `<tr><td>${n}</td><td>${x.b?kr(x.b):"–"}</td><td>${pct(tot?x.b/tot:null)}</td><td>${y.b?kr(y.b):"–"}</td><td>${endr(x.b,y.b)}</td><td>${x.f||"–"}</td></tr>`; }).join("");
