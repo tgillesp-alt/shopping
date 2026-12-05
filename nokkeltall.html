@@ -206,8 +206,11 @@
       <select id="bdAar" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card)"></select>
     </div>
     <div class="bar" style="margin:0 0 10px">
-      <span class="note" style="margin:0">Fyll ut fra fjoråret med</span>
-      <input type="number" id="bdVekst" value="5" step="0.5" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"> <span class="note" style="margin:0">% vekst</span>
+      <span class="note" style="margin:0">Fyll ut fra fjoråret:</span>
+      <span class="note" style="margin:0">omsetning</span>
+      <input type="number" id="bdVekst" value="5" step="0.5" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:64px"> <span class="note" style="margin:0">%</span>
+      <span class="note" style="margin:0">· lønn og ADK</span>
+      <input type="number" id="bdKost" value="4" step="0.5" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:64px"> <span class="note" style="margin:0">%</span>
       <button id="bdFyll">Fyll ut</button>
       <span style="flex:1"></span>
       <button class="primary" id="bdLagre">Lagre budsjett</button>
@@ -1108,21 +1111,37 @@ function bdSummer(){
 }
 $("bdAar").onchange = (e) => { bdAarValgt = Number(e.target.value); tegnBudsjett(); };
 $("bdFyll").onclick = async () => {
-  const y = bdAarValgt, vekst = 1 + Number($("bdVekst").value || 0) / 100;
+  // Omsetning: fjorårets måned + vekst. Varekost: samme varekost-% som fjoråret (hele året, så enkeltmåneder ikke svinger).
+  // Lønn og ADK: fjorårets totalsum + kostnadsvekst, fordelt likt på 12 måneder (lønn uten tips svinger mye fra måned til måned).
+  // Måneder som ikke er ferdige ennå (f.eks. desember når du budsjetterer i desember) hentes fra året før.
+  const y = bdAarValgt, vO = 1 + Number($("bdVekst").value || 0) / 100, vK = 1 + Number($("bdKost").value || 0) / 100;
   let rader;
-  try { rader = await rpc("fiken_maneder", { fra: `${y-1}-01-01` }); } catch(e){ alert("Feil: " + e.message); return; }
-  const v = (m, g) => rader.filter(r => String(r.maned).slice(0,7) === `${y-1}-${String(m).padStart(2,"0")}` && r.gruppe === g).reduce((s,r) => s + Number(r.belop_kr||0), 0);
-  let tomt = true;
+  try { rader = await rpc("fiken_maneder", { fra: `${y-2}-01-01` }); } catch(e){ alert("Feil: " + e.message); return; }
+  const iDag = idag(), nå = iDag.getFullYear() * 12 + iDag.getMonth();
+  const v = (aar, m, g) => rader.filter(r => String(r.maned).slice(0,7) === `${aar}-${String(m).padStart(2,"0")}` && r.gruppe === g && r.kategori !== "Tips")
+    .reduce((s,r) => s + Number(r.belop_kr||0), 0);
+  const base = [];
   for (let m = 1; m <= 12; m++){
-    const tall = { salg: v(m,"salg"), varekost: v(m,"varekost"), lonn: v(m,"lonn"),
-                   adk: v(m,"annet") - rader.filter(r => String(r.maned).slice(0,7) === `${y-1}-${String(m).padStart(2,"0")}` && r.gruppe === "annet" && r.kategori === "Tips").reduce((s,r)=>s+Number(r.belop_kr||0),0) };
-    BD_GRUPPER.forEach(([g]) => {
-      const inp = $("bdTab").querySelector(`input[data-m="${m}"][data-g="${g}"]`);
-      if (tall[g]) { inp.value = Math.round(tall[g] * vekst / 1000) * 1000; tomt = false; }
-    });
+    let aar = y - 1;
+    if (aar * 12 + (m-1) >= nå || !v(aar, m, "salg")) aar = y - 2;   // ikke ferdig eller tom → året før
+    base.push({ m, aar, salg: v(aar,m,"salg"), varekost: v(aar,m,"varekost"), lonn: v(aar,m,"lonn"), adk: v(aar,m,"annet") });
   }
+  const sum = (g) => base.reduce((s,b) => s + b[g], 0);
+  if (!sum("salg")){ $("bdStatus").textContent = `Fant ingen tall for ${y-1}.`; return; }
+  const vkAndel = sum("varekost") / sum("salg"), lonnMnd = sum("lonn") * vK / 12, adkMnd = sum("adk") * vK / 12;
+  const rund = (x) => Math.round(x / 1000) * 1000;
+  base.forEach(b => {
+    const salg = b.salg * vO;
+    const tall = { salg, varekost: salg * vkAndel, lonn: lonnMnd, adk: adkMnd };
+    BD_GRUPPER.forEach(([g]) => {
+      const inp = $("bdTab").querySelector(`input[data-m="${b.m}"][data-g="${g}"]`);
+      if (inp) inp.value = rund(tall[g]);
+    });
+  });
   bdSummer();
-  $("bdStatus").textContent = tomt ? `Fant ingen tall for ${y-1}.` : `Fylt ut fra ${y-1} med ${$("bdVekst").value} % vekst. Husk å trykke Lagre budsjett.`;
+  const lånt = base.filter(b => b.aar === y - 2).map(b => MND[b.m-1].slice(0,3));
+  $("bdStatus").textContent = `Fylt ut fra ${y-1}: omsetning +${$("bdVekst").value} %, varekost ${pct(vkAndel)} av omsetning, lønn og ADK +${$("bdKost").value} % fordelt likt per måned.`
+    + (lånt.length ? ` ${lånt.join(", ")} er hentet fra ${y-2} fordi måneden ikke er ferdig.` : "") + " Juster gjerne enkeltmåneder, og husk å trykke Lagre budsjett.";
 };
 $("bdLagre").onclick = async () => {
   const y = bdAarValgt, v = bdLes(), rader = [], slett = [];
