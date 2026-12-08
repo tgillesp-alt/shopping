@@ -192,6 +192,11 @@ header { background: var(--dark); color: #fff; padding: 0.9rem 1.25rem; padding-
   </div>
 
   <div class="toolbar">
+    <select id="f-sort" onchange="lagreSort(this.value)">
+      <option value="kat">Sorter: kategori</option>
+      <option value="dato">Sorter: dato (nyeste)</option>
+      <option value="dato-eldst">Sorter: dato (eldste)</option>
+    </select>
     <select id="f-kat" onchange="render()">
       <option value="">Alle kategorier</option>
       <option>Kjøtt</option><option>Fugl</option><option>Fisk & Fond</option>
@@ -235,6 +240,11 @@ header { background: var(--dark); color: #fff; padding: 0.9rem 1.25rem; padding-
       <div class="hist-toolbar">
         <input type="text" id="hist-sok" placeholder="Søk vare..." oninput="renderHistorikk()" autocomplete="off">
         <select id="hist-lev" onchange="renderHistorikk()"><option value="">Alle leverandører</option></select>
+        <select id="hist-sort" onchange="lagreSort(this.value)">
+          <option value="kat">Sorter: kategori</option>
+          <option value="dato">Sorter: dato (nyeste)</option>
+          <option value="dato-eldst">Sorter: dato (eldste)</option>
+            </select>
       </div>
       <div id="hist-liste"></div>
     </div>
@@ -327,7 +337,56 @@ function byttTab(tab, el) {
   if (tab === 'historikk') renderHistorikk(); else render();
 }
 
+// ── Sortering: kategori (som før) eller dato (gruppert per dag, sortert på kategori innen dagen). Valget huskes på enheten.
+let sortValg = 'kat';
+try { sortValg = localStorage.getItem('shopping-sort') || 'kat'; } catch {}
+if (!['kat','dato','dato-eldst'].includes(sortValg)) sortValg = 'kat';
+function lagreSort(v) {
+  sortValg = v;
+  try { localStorage.setItem('shopping-sort', v); } catch {}
+  ['f-sort','hist-sort'].forEach(id => { const e = document.getElementById(id); if (e) e.value = v; });
+  if (aktivTab === 'historikk') renderHistorikk(); else render();
+}
+// Datoen som gjelder for fanen: mottatt-dato for mottatte, bestilt-dato for bestilte, ellers lagt inn
+function relDato(v) { return v.mottatt ? (v.mottatt_dato || v.bestilt_dato || v.created_at) : v.bestilt ? (v.bestilt_dato || v.created_at) : v.created_at; }
+function dagNavn(d) {
+  if (!d) return 'Uten dato';
+  const x = new Date(d), i = new Date(); i.setHours(0,0,0,0);
+  const dag = new Date(x); dag.setHours(0,0,0,0);
+  const diff = Math.round((i - dag) / 864e5);
+  const t = x.toLocaleDateString('no-NO', { weekday:'long', day:'numeric', month:'long' });
+  return diff === 0 ? 'I dag · ' + t : diff === 1 ? 'I går · ' + t : t;
+}
+// Gir [[overskrift, varer], ...] i riktig rekkefølge
+function grupper(vis, modus) {
+  const tid = v => new Date(relDato(v) || 0).getTime();
+  const g = {}, rekke = [];
+  const legg = (k, v) => { if (!g[k]) { g[k] = []; rekke.push(k); } g[k].push(v); };
+  if (modus === 'dato' || modus === 'dato-eldst') {
+    const ned = modus === 'dato';
+    [...vis].sort((a,b) => ned ? tid(b)-tid(a) : tid(a)-tid(b)).forEach(v => legg(dagNavn(relDato(v)), v));
+    // Innen hver dag: sortert på kategori (samme rekkefølge som ellers), så på navn
+    const katNr = v => { const k = normKat(v.kategori), n = KAT_ORDER.indexOf(k==='Meieri/Ost'||k==='Ost'?'Meieri/Ost/Egg':k); return n === -1 ? 99 : n; };
+    rekke.forEach(k => g[k].sort((a,b) => katNr(a) - katNr(b) || String(a.navn).localeCompare(String(b.navn), 'no')));
+    return rekke.map(k => [k, g[k]]);
+  }
+  vis.forEach(v => legg(normKat(v.kategori), v));
+  const norm = k => k==='Meieri/Ost'||k==='Ost'?'Meieri/Ost/Egg':k;
+  rekke.sort((a,b) => { const ai=KAT_ORDER.indexOf(norm(a)),bi=KAT_ORDER.indexOf(norm(b)); return (ai===-1?99:ai)-(bi===-1?99:bi); });
+  return rekke.map(k => [norm(k), g[k]]);
+}
+// Leverandørfilteret får også leverandører som finnes i dataene men mangler i listen
+function oppdaterLevFilter() {
+  const sel = document.getElementById('f-lev');
+  const har = new Set([...sel.options].map(o => o.value));
+  [...new Set(varer.map(v => v.leverandor).filter(Boolean))].sort().forEach(l => {
+    if (!har.has(l)) { const o = document.createElement('option'); o.textContent = l; sel.appendChild(o); }
+  });
+}
+
 function render() {
+  oppdaterLevFilter();
+  document.getElementById('f-sort').value = sortValg;
   const fKat = document.getElementById('f-kat').value;
   const fLev = document.getElementById('f-lev').value;
   const sok = document.getElementById('f-sok').value.toLowerCase();
@@ -341,14 +400,11 @@ function render() {
   if (fKat) vis = vis.filter(v => v.kategori === fKat);
   if (fLev) vis = vis.filter(v => v.leverandor === fLev);
   if (sok) vis = vis.filter(v => v.navn.toLowerCase().includes(sok));
-  const grouped = {};
-  vis.forEach(v => { const k = normKat(v.kategori); if (!grouped[k]) grouped[k] = []; grouped[k].push(v); });
   const container = document.getElementById('liste');
   if (!vis.length) { container.innerHTML = '<div class="empty">Ingen varer</div>'; return; }
-  container.innerHTML = Object.entries(grouped)
-    .sort((a,b) => { const norm = k => k==='Meieri/Ost'||k==='Ost'?'Meieri/Ost/Egg':k; const ai=KAT_ORDER.indexOf(norm(a[0])),bi=KAT_ORDER.indexOf(norm(b[0])); return (ai===-1?99:ai)-(bi===-1?99:bi); })
+  container.innerHTML = grupper(vis, sortValg)
     .map(([group, items]) => `
-      <div class="section-label">${group==='Meieri/Ost'||group==='Ost'?'Meieri/Ost/Egg':group}</div>
+      <div class="section-label">${group} <span style="font-weight:400">(${items.length})</span></div>
       ${items.map(v => {
         const cls = v.mottatt ? 'mottatt' : v.bestilt ? 'bestilt' : '';
         const ageH = (Date.now() - new Date(v.created_at)) / 36e5;
@@ -357,6 +413,7 @@ function render() {
         const warnMottatt = v.bestilt && !v.mottatt && bestiltAgeH > 24;
         const tags = [
           v.leverandor ? `<span class="tag lev">${v.leverandor}</span>` : '',
+          sortValg !== 'kat' && v.kategori ? `<span class="tag">${v.kategori}</span>` : '',
           v.mengde ? `<span class="tag">${v.mengde}${v.enhet ? ' '+v.enhet : ''}</span>` : '',
           v.lagt_inn_av ? `<span class="tag">av ${v.lagt_inn_av}</span>` : '',
           v.created_at ? `<span class="tag">${fmt(v.created_at)}</span>` : '',
@@ -481,18 +538,12 @@ function renderHistorikk() {
   if (sok) data = data.filter(v => v.navn.toLowerCase().includes(sok));
 
   data.sort((a,b) => new Date(b.mottatt_dato||b.created_at) - new Date(a.mottatt_dato||a.created_at));
-
-  const grouped = {};
-  data.forEach(v => {
-    const key = normKat(v.kategori);
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(v);
-  });
+  document.getElementById('hist-sort').value = sortValg;
 
   const container = document.getElementById('hist-liste');
   if (!data.length) { container.innerHTML = '<div class="empty">Ingen historikk</div>'; return; }
-  container.innerHTML = Object.entries(grouped).sort((a,b)=>a[0].localeCompare(b[0])).map(([group, items]) => `
-    <div class="section-label">${group}</div>
+  container.innerHTML = grupper(data, sortValg).map(([group, items]) => `
+    <div class="section-label">${group} <span style="font-weight:400">(${items.length})</span></div>
     ${items.map(v => `
       <div class="hist-item">
         <div class="hist-navn">${v.navn}</div>
