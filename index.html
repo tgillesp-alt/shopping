@@ -371,6 +371,7 @@ function grupper(vis, modus) {
     return rekke.map(k => [k, g[k]]);
   }
   vis.forEach(v => legg(normKat(v.kategori), v));
+  rekke.forEach(k => g[k].sort((a,b) => tid(b) - tid(a)));   // innen kategori: nyeste dato først
   const norm = k => k==='Meieri/Ost'||k==='Ost'?'Meieri/Ost/Egg':k;
   rekke.sort((a,b) => { const ai=KAT_ORDER.indexOf(norm(a)),bi=KAT_ORDER.indexOf(norm(b)); return (ai===-1?99:ai)-(bi===-1?99:bi); });
   return rekke.map(k => [norm(k), g[k]]);
