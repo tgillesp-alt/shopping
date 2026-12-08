@@ -155,10 +155,22 @@ async function lesFaktura(pdfBytes: ArrayBuffer, getDocumentProxy: any) {
 }
 
 // ---------------- Hovedløkke ----------------
+
+// Bare Thomas (innlogget i Nøkkeltall) eller den nattlige jobben (hemmelig header) får kjøre funksjonen
+async function harTilgang(req, db) {
+  const hemmelig = Deno.env.get("CRON_HEMMELIGHET");
+  if (hemmelig && req.headers.get("x-cron-hemmelighet") === hemmelig) return true;
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  const { data } = await db.auth.getUser(token).catch(() => ({ data: null }));
+  return String(data?.user?.email ?? "").toLowerCase() === "thomas@gillespie.no";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const svar = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
   const db = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+  if (!(await harTilgang(req, db))) return svar({ ok: false, feil: "Ingen tilgang" }, 401);
   try {
     if (!KEY) throw new Error("FIKEN_API_KEY mangler i Supabase Secrets");
     const selskaper = await fiken("/companies");
