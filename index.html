@@ -196,7 +196,6 @@ header { background: var(--dark); color: #fff; padding: 0.9rem 1.25rem; padding-
       <option value="kat">Sorter: kategori</option>
       <option value="dato">Sorter: dato (nyeste)</option>
       <option value="dato-eldst">Sorter: dato (eldste)</option>
-      <option value="lev">Sorter: leverandør</option>
     </select>
     <select id="f-kat" onchange="render()">
       <option value="">Alle kategorier</option>
@@ -245,8 +244,7 @@ header { background: var(--dark); color: #fff; padding: 0.9rem 1.25rem; padding-
           <option value="kat">Sorter: kategori</option>
           <option value="dato">Sorter: dato (nyeste)</option>
           <option value="dato-eldst">Sorter: dato (eldste)</option>
-          <option value="lev">Sorter: leverandør</option>
-        </select>
+            </select>
       </div>
       <div id="hist-liste"></div>
     </div>
@@ -339,9 +337,10 @@ function byttTab(tab, el) {
   if (tab === 'historikk') renderHistorikk(); else render();
 }
 
-// ── Sortering: kategori (som før), dato eller leverandør. Valget huskes på enheten.
+// ── Sortering: kategori (som før) eller dato (gruppert per dag, sortert på kategori innen dagen). Valget huskes på enheten.
 let sortValg = 'kat';
 try { sortValg = localStorage.getItem('shopping-sort') || 'kat'; } catch {}
+if (!['kat','dato','dato-eldst'].includes(sortValg)) sortValg = 'kat';
 function lagreSort(v) {
   sortValg = v;
   try { localStorage.setItem('shopping-sort', v); } catch {}
@@ -361,19 +360,14 @@ function dagNavn(d) {
 // Gir [[overskrift, varer], ...] i riktig rekkefølge
 function grupper(vis, modus) {
   const tid = v => new Date(relDato(v) || 0).getTime();
-  const lev = v => v.leverandor || 'Uten leverandør';
   const g = {}, rekke = [];
   const legg = (k, v) => { if (!g[k]) { g[k] = []; rekke.push(k); } g[k].push(v); };
   if (modus === 'dato' || modus === 'dato-eldst') {
     const ned = modus === 'dato';
     [...vis].sort((a,b) => ned ? tid(b)-tid(a) : tid(a)-tid(b)).forEach(v => legg(dagNavn(relDato(v)), v));
-    rekke.forEach(k => g[k].sort((a,b) => lev(a).localeCompare(lev(b), 'no') || (ned ? tid(b)-tid(a) : tid(a)-tid(b))));
-    return rekke.map(k => [k, g[k]]);
-  }
-  if (modus === 'lev') {
-    vis.forEach(v => legg(lev(v), v));
-    rekke.sort((a,b) => (a==='Uten leverandør') - (b==='Uten leverandør') || a.localeCompare(b, 'no'));
-    rekke.forEach(k => g[k].sort((a,b) => tid(b)-tid(a)));
+    // Innen hver dag: sortert på kategori (samme rekkefølge som ellers), så på navn
+    const katNr = v => { const k = normKat(v.kategori), n = KAT_ORDER.indexOf(k==='Meieri/Ost'||k==='Ost'?'Meieri/Ost/Egg':k); return n === -1 ? 99 : n; };
+    rekke.forEach(k => g[k].sort((a,b) => katNr(a) - katNr(b) || String(a.navn).localeCompare(String(b.navn), 'no')));
     return rekke.map(k => [k, g[k]]);
   }
   vis.forEach(v => legg(normKat(v.kategori), v));
