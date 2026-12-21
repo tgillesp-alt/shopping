@@ -247,6 +247,16 @@
   </section>
 
   <section>
+    <h2>Kapasitet og vekst</h2>
+    <div class="bar" style="margin:0 0 8px;flex-wrap:wrap;gap:8px">
+      <label class="note" style="margin:0">Seter <input type="number" id="kapSeter" value="47" min="1" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
+      <label class="note" style="margin:0">Fyllingsgrad % <input type="number" id="kapFyll" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
+      <label class="note" style="margin:0">Vekstmål omsetning 2027 % <input type="number" id="kapVekst" value="10" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
+    </div>
+    <div id="kapInnhold"><div class="note">Henter tall …</div></div>
+  </section>
+
+  <section>
     <h2>Budsjett mot faktisk</h2>
     <div class="scroll"><table id="bmfTab"></table></div>
     <div class="note">Inneværende måned sammenlignes med budsjettet fordelt på dagene som har gått. Lønn er uten tips, ADK er konto 6000–7999.</div>
@@ -483,6 +493,7 @@ async function tegn(){
   await tegnLager();
   visGpStatus();
   await tegnBudsjett();
+  if (aktivFane === "budsjett") tegnKapasitet();
   if (aktivFane === "priser" || kalkVarer !== null) await tegnPriser();
   if (aktivFane === "rapport") await tegnRapport();
 }
@@ -1526,6 +1537,57 @@ async function visGpStatus(){
   try { const r = (await rpc("gp_gjester_status", {}))[0]; if (r?.fra && !$("gpStatus").textContent) $("gpStatus").textContent = `Har gjestetall ${fmtDato(parse(String(r.fra)))} – ${fmtDato(parse(String(r.til)))} (${Number(r.gjester).toLocaleString("nb-NO")} gjester).`; } catch {}
 }
 
+
+// ---- Kapasitet og vekst (scenario) ----
+let kapGrunn = null;   // tall for siste 12 måneder
+async function hentKapGrunn(){
+  const til = sisteDataDag(), fra = new Date(til.getFullYear()-1, til.getMonth(), til.getDate()+1);
+  const [p, g] = await Promise.all([ rpc("fiken_periode", { fra: iso(fra), til: iso(til) }), rpc("gp_gjester_dag", { fra: iso(fra), til: iso(til), skille: null }) ]);
+  const oms = sumG(p,"salg"), vk = sumG(p,"varekost"), lonn = sumG(p,"lonn"), adk = sumG(p,"annet") - sumG(p,"annet","Tips");
+  const gjester = g.reduce((t,r) => t + Number(r.gjester||0), 0), kvelder = new Set(g.map(r => String(r.dato).slice(0,10))).size;
+  return { fra, til, oms, vk, lonn, adk, res: oms - vk - lonn - adk, gjester, kvelder };
+}
+async function tegnKapasitet(){
+  const el = $("kapInnhold");
+  try { if (!kapGrunn) kapGrunn = await hentKapGrunn(); } catch(e){ el.innerHTML = `<div class="note">Kunne ikke hente tall: ${e.message}</div>`; return; }
+  const G = kapGrunn;
+  if (!G.gjester || !G.kvelder || !G.oms){ el.innerHTML = `<div class="note">Trenger gjestetall fra GastroPlanner for de siste 12 månedene (Verktøy).</div>`; return; }
+  const snitt = G.oms / G.gjester, perKveld = G.gjester / G.kvelder, fyll0 = perKveld / PLASSER;
+  if ($("kapFyll").value === "") $("kapFyll").value = Math.round(fyll0 * 100);
+  const seter = Math.max(1, Number($("kapSeter").value) || PLASSER), fyll = (Number($("kapFyll").value) || 0) / 100, vekst = (Number($("kapVekst").value) || 0) / 100;
+  // Bidrag per ekstra krone: 1 − varekost% − lønn% − 2 % (kortgebyr o.l.). Husleie og andre faste kostnader uendret.
+  const vkP = G.vk / G.oms, lP = G.lonn / G.oms, bidrag = Math.max(0, 1 - vkP - lP - 0.02);
+  // Scenario A: nye seter med valgt fyllingsgrad, samme omsetning per gjest og like mange åpne kvelder
+  const gA = seter * fyll * G.kvelder, omsA = gA * snitt, resA = G.res + (omsA - G.oms) * bidrag;
+  // Scenario B: vekstmål
+  const omsB = G.oms * (1 + vekst), gB = omsB / snitt, resB = G.res + (omsB - G.oms) * bidrag;
+  const fyllB33 = gB / G.kvelder / PLASSER, fyllBny = gB / G.kvelder / seter, snittB = omsB / G.gjester;
+  const n1 = (x) => x.toLocaleString("nb-NO", { maximumFractionDigits: 1 }), heltall = (x) => Math.round(x).toLocaleString("nb-NO");
+  const d = (x, b) => `<span class="${x >= b ? "up" : "down"}">${x >= b ? "+" : "−"}${kr(Math.abs(x - b))}</span>`;
+  const rad = (l, a, b, c) => `<tr><td>${l}</td><td>${a}</td><td>${b}</td><td>${c}</td></tr>`;
+  let h = `<div class="note" style="margin:0 0 6px">Grunnlag: siste 12 måneder (${fmtDato(G.fra)} – ${fmtDato(G.til)}) fra Fiken og GastroPlanner. Omsetning per gjest og antall åpne kvelder holdes som i dag.</div>
+  <div class="scroll"><table>
+    <tr><th></th><th>Siste 12 mnd</th><th>${seter} seter, ${Math.round(fyll*100)} % fylt</th><th>Vekstmål +${Math.round(vekst*100)} %</th></tr>
+    ${rad("Seter", PLASSER, seter, seter)}
+    ${rad("Fyllingsgrad", pct(fyll0), pct(fyll), `${pct(fyllBny)} <span class="note">(${pct(fyllB33)} med ${PLASSER})</span>`)}
+    ${rad("Gjester per kveld", n1(perKveld), n1(gA / G.kvelder), n1(gB / G.kvelder))}
+    ${rad("Gjester per år", heltall(G.gjester), heltall(gA), heltall(gB))}
+    ${rad("Omsetning per gjest", kr(snitt), kr(snitt), kr(snitt))}
+    ${rad("<b>Omsetning</b>", `<b>${kr(G.oms)}</b>`, `<b>${kr(omsA)}</b><br>${d(omsA, G.oms)}`, `<b>${kr(omsB)}</b><br>${d(omsB, G.oms)}`)}
+    ${rad("<b>Driftsresultat</b>", `<b>${kr(G.res)}</b>`, `<b>${kr(resA)}</b><br>${d(resA, G.res)}`, `<b>${kr(resB)}</b><br>${d(resB, G.res)}`)}
+    ${rad("Margin", pct(G.res / G.oms), pct(resA / omsA), pct(resB / omsB))}
+  </table></div>`;
+  const tekst = [];
+  tekst.push(`Hver ekstra krone i omsetning gir ca. ${Math.round(bidrag*100)} øre i resultat (100 % − varekost ${pct(vkP)} − lønn ${pct(lP)} − 2 % kortgebyr o.l.). Husleie og andre faste kostnader er holdt uendret.`);
+  const ekstraPerKveld = (gB - G.gjester) / G.kvelder;
+  tekst.push(`Vekstmålet på +${Math.round(vekst*100)} % krever enten ${n1(Math.max(0, ekstraPerKveld))} flere gjester per kveld (fyllingsgrad ${pct(fyllB33)} med ${PLASSER} seter${seter !== PLASSER ? `, ${pct(fyllBny)} med ${seter}` : ""}) – eller ${kr(snittB - snitt)} mer per gjest med dagens antall gjester (${kr(snittB)} per gjest).`);
+  if (fyllB33 > 1) tekst.push(`Med ${PLASSER} seter må hver stol i snitt brukes mer enn én gang per kveld for å nå målet bare med flere gjester – da må veksten komme fra høyere snitt per gjest, flere åpne kvelder eller flere seter.`);
+  if (seter !== PLASSER) tekst.push(`${seter - PLASSER > 0 ? "Flere" : "Færre"} seter (${seter} mot ${PLASSER}) med ${pct(fyll)} fyllingsgrad gir ${heltall(gA - G.gjester)} ${gA >= G.gjester ? "flere" : "færre"} gjester i året. Husk at ekstra plasser bare fylles når etterspørselen er der – typisk helger og høysesong.`);
+  h += `<div class="hjelp" style="margin-top:10px"><b>Betraktning</b><ul style="margin:4px 0 0 18px;padding:0">${tekst.map(x => `<li>${x}</li>`).join("")}</ul></div>`;
+  el.innerHTML = h;
+}
+["kapSeter","kapFyll","kapVekst"].forEach(id => $(id).addEventListener("input", () => tegnKapasitet()));
+
 // ---- Rapport (måned / kvartal) ----
 const KV = ["1. kvartal","2. kvartal","3. kvartal","4. kvartal"];
 function rapValg(){
@@ -1800,6 +1862,11 @@ const HJELP = [
   [/^Prisvarer uten kobling/, `<p>Varelinjer fra fakturaene som ikke er koblet til en vare i prislisten ennå. Velg riktig vare, sett faktor og trykk <b>Koble</b>. Koblingen huskes for senere fakturaer.</p>
     <p><b>Ignorer</b> skjuler varer dere ikke har i prislisten (f.eks. frakt, emballasje).</p>`],
   [/^Koblede varer/, `<p>Alle koblinger mellom fakturalinjer og prislisten. Endre faktor her, eller fjern en feil kobling og koble på nytt. «Angre» henter frem en ignorert vare igjen.</p>`],
+  [/^Kapasitet og vekst/, `<p>Et enkelt regnestykke for hva flere seter eller et vekstmål betyr for omsetning og resultat, basert på de siste 12 månedene.</p>
+    <ul><li><b>Seter</b>: antall plasser i scenarioet (i dag ${33}).</li>
+    <li><b>Fyllingsgrad</b>: gjester per kveld delt på seter. Forhåndsutfylt med dagens nivå – endre for å teste.</li>
+    <li><b>Vekstmål</b>: ønsket omsetningsvekst for 2027. Viser hvor mange flere gjester eller hvor mye høyere snitt per gjest som trengs.</li></ul>
+    <p>Omsetning per gjest og åpne kvelder holdes som i dag. Ekstra omsetning gir resultat etter varekost, lønn og ca. 2 % gebyrer; husleie o.l. er uendret. Investering og ev. høyere husleie må trekkes fra selv.</p>`],
   [/^Budsjett mot faktisk/, `<p>Omsetning og resultat per måned mot budsjettet for valgt år. Inneværende måned (*) sammenlignes med budsjettet fordelt på dagene som har gått.</p>`],
   [/^Budsjett$/, `<p>Budsjett per måned for omsetning, varekost, lønn og ADK. Skriv tall direkte i feltene og trykk <b>Lagre budsjett</b>.</p>
     <p><b>Fyll ut</b> lager et forslag fra fjorårets faktiske tall:</p>
@@ -1849,7 +1916,7 @@ const FANE_FOR = [
   [/^Rapport|^Månedsrapport|^Kvartalsrapport/, "rapport"],
   [/^Per kategori|^Innkjøp per|^Matkost|^Varekost per|^[A-ZÆØÅ][a-zæøå]+kost per måned/, "varekost"],
   [/^Andre driftskostnader/, "adk"],
-  [/^Budsjett/, "budsjett"],
+  [/^Budsjett|^Kapasitet og vekst/, "budsjett"],
   [/^Pris|^Koblede/, "priser"],
 ];
 let aktivFane = "oversikt";
@@ -1866,7 +1933,7 @@ function visFane(f){
     sec.classList.toggle("skjult", sec.dataset.fane !== f);
   });
 }
-document.querySelectorAll("#faner button").forEach(b => b.onclick = () => { visFane(b.dataset.fane); if (b.dataset.fane === "priser" && kalkVarer === null) tegnPriser(); if (b.dataset.fane === "rapport") tegnRapport(); });
+document.querySelectorAll("#faner button").forEach(b => b.onclick = () => { visFane(b.dataset.fane); if (b.dataset.fane === "priser" && kalkVarer === null) tegnPriser(); if (b.dataset.fane === "rapport") tegnRapport(); if (b.dataset.fane === "budsjett") tegnKapasitet(); });
 visFane(aktivFane);
 
 start();
