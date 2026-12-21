@@ -1370,7 +1370,7 @@ function stolper({ etiketter, serier, maks, linje, linjeTekst, stablet, fmt }){
 }
 // Linjediagram i samme stil som omsetningsgrafen: i år heltrukket blå, i fjor stiplet grå, % endring under
 function linjeGraf({ etiketter, a, b, fmt, delvisSiste }){
-  const W = 640, H = 230, pl = 58, pr = 34, pt = 14, pb = 26, n = etiketter.length;
+  const W = 640, H = 252, pl = 58, pr = 24, pt = 14, pb = 48, n = etiketter.length;
   const alle = [...a, ...b].filter(v => v != null && isFinite(v));
   if (!alle.length) return `<div class="note">Ingen data.</div>`;
   const hi0 = Math.max(...alle), lo0 = Math.min(...alle, hi0 * 0.6);
@@ -1387,18 +1387,15 @@ function linjeGraf({ etiketter, a, b, fmt, delvisSiste }){
   if (delvisSiste && a[n-1] != null && a[n-2] != null) g += `<line x1="${X(n-2)}" y1="${Y(a[n-2])}" x2="${X(n-1)}" y2="${Y(a[n-1])}" stroke="#2a78d6" stroke-width="3" stroke-dasharray="4 4"/>`;
   b.forEach((y, i) => { if (y != null) g += (delvisSiste && i === n-1) ? `<circle cx="${X(i)}" cy="${Y(y)}" r="6" fill="#fff" stroke="#a8a59d" stroke-width="3"/>` : `<circle cx="${X(i)}" cy="${Y(y)}" r="5" fill="#a8a59d"/>`; });
   a.forEach((y, i) => { if (y != null) g += (delvisSiste && i === n-1) ? `<circle cx="${X(i)}" cy="${Y(y)}" r="6.5" fill="#fff" stroke="#2a78d6" stroke-width="3"/>` : `<circle cx="${X(i)}" cy="${Y(y)}" r="5.5" fill="#2a78d6"/>`; });
-  etiketter.forEach((l, i) => { g += `<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="14" fill="#a8a59d">${l}${delvisSiste && i === n-1 ? "*" : ""}</text>`; });
+  etiketter.forEach((l, i) => {
+    g += `<text x="${X(i)}" y="${H-28}" text-anchor="middle" font-size="14" fill="#a8a59d">${l}${delvisSiste && i === n-1 ? "*" : ""}</text>`;
+    if (b[i] && a[i] != null){ const d = a[i] / b[i] - 1; g += `<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="14" font-weight="600" fill="${d >= 0 ? "#0ca30c" : "#d03b3b"}">${d>=0?"+":"−"}${Math.round(Math.abs(d)*100)}%</text>`; }
+  });
   const bw = (W - pl - pr) / Math.max(1, n - 1);
   etiketter.forEach((_, i) => { g += `<rect x="${X(i)-bw/2}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent" data-i="${i}" style="cursor:pointer"/>`; });
-  const trang = n > 7;
-  const pst = etiketter.map((_, i) => {
-    if (!b[i] || a[i] == null) return "";
-    const d = a[i] / b[i] - 1;
-    return `<span style="position:absolute;top:${trang && i%2 ? 16 : 0}px;left:${(X(i)/W*100).toFixed(2)}%;transform:translateX(-50%);font-size:12px;white-space:nowrap" class="${d>=0?"up":"down"}">${d>=0?"+":"−"}${Math.round(Math.abs(d)*100)}%</span>`;
-  }).join("");
   return `<div class="note" style="margin:0 0 4px"><span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px"><i style="width:16px;height:3px;background:#2a78d6;display:inline-block"></i>Siste 12 mnd</span><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:16px;border-top:3px dashed #a8a59d;display:inline-block"></i>Året før</span>${delvisSiste ? " · * = ufullstendig måned, sammenlignet med samme dager i fjor" : ""}</div>`
     + `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${g}</svg>`
-    + `<div style="position:relative;height:${trang?32:18}px;width:100%">${pst}</div><div class="note gjInfo" style="margin:2px 0 0;min-height:1.3em"></div>`;
+    + `<div class="note gjInfo" style="margin:2px 0 0;min-height:1.3em"></div>`;
 }
 
 function koblInfo(el, tekst){
