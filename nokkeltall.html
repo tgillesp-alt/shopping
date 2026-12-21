@@ -240,14 +240,15 @@
     </div>
     <div class="bar" style="margin:0 0 10px">
       <span class="note" style="margin:0">Fyll ut fra fjoråret:</span>
-      <span class="note" style="margin:0">omsetning</span>
+      <span class="note" style="margin:0">omsetningsvekst</span>
       <input type="number" id="bdVekst" value="5" step="0.5" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:64px"> <span class="note" style="margin:0">%</span>
-      <span class="note" style="margin:0">· lønn og ADK</span>
+      <span class="note" style="margin:0">· prisøkning lønn og ADK</span>
       <input type="number" id="bdKost" value="4" step="0.5" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:64px"> <span class="note" style="margin:0">%</span>
       <button id="bdFyll">Fyll ut</button>
       <span style="flex:1"></span>
       <button class="primary" id="bdLagre">Lagre budsjett</button>
     </div>
+    <div class="note" style="margin:0 0 8px">Omsetningsvekst: hvor mye mer dere regner med å selge enn i fjor. Varekost følger omsetningen automatisk. Prisøkning lønn og ADK: forventet økning i lønnsnivå, husleie, strøm o.l. – typisk lønnsoppgjør/KPI, ca. 3–5 %. Bruk 0 hvis kostnadene skal stå som i fjor.</div>
     <div class="scroll"><table id="bdTab"></table></div>
     <div class="note" id="bdStatus">Beløp i kroner eks. mva. «Fyll ut» bruker fjorårets faktiske tall per måned og legger på veksten for alle linjene. Juster deretter enkeltmåneder og trykk Lagre.</div>
   </section>
