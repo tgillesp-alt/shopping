@@ -1264,6 +1264,25 @@ function gjSum(rader){
   const s1 = Object.values(dag).reduce((t,d) => t + d.s1, 0), s2 = Object.values(dag).reduce((t,d) => t + d.s2, 0);
   return { dag, dager, s1, s2, tot: s1 + s2 };
 }
+
+// Automatisk betraktning: deler omsetningsendringen i effekt av antall gjester og av omsetning per gjest
+function gjesteDrivere(o1, o0, g1, g0){
+  if (!g1 || !g0 || !o0) return null;
+  const s1 = o1 / g1, s0 = o0 / g0;
+  return { d: o1 - o0, vol: (g1 - g0) * s0, snitt: (s1 - s0) * g1, s1, s0, eG: g1 / g0 - 1, eS: s1 / s0 - 1 };
+}
+function gjesteTekst(x, utenInnledning){
+  const krA = (v) => kr(Math.abs(v)), p = (v) => pct(Math.abs(v));
+  const hoved = Math.abs(x.snitt) >= Math.abs(x.vol) ? "snitt" : "vol";
+  let t = (utenInnledning ? `Av endringen på ${x.d >= 0 ? "+" : "−"}${krA(x.d)}: ` : `Omsetningen er ${x.d >= 0 ? "opp" : "ned"} ${krA(x.d)} mot i fjor. `)
+    + `${x.vol >= 0 ? "Flere" : "Færre"} gjester (${x.eG >= 0 ? "+" : "−"}${p(x.eG)}) ${x.vol >= 0 ? "ga" : "trakk"} ${krA(x.vol)}, `
+    + `og ${x.snitt >= 0 ? "høyere" : "lavere"} omsetning per gjest (${kr(x.s1)} mot ${kr(x.s0)}, ${x.eS >= 0 ? "+" : "−"}${p(x.eS)}) ${x.snitt >= 0 ? "ga" : "trakk"} ${krA(x.snitt)}. `;
+  t += hoved === "snitt"
+    ? (x.snitt >= 0 ? "Veksten kommer altså hovedsakelig fra at hver gjest legger igjen mer." : "Nedgangen skyldes hovedsakelig lavere omsetning per gjest.")
+    : (x.vol >= 0 ? "Veksten kommer altså hovedsakelig fra flere gjester." : "Nedgangen skyldes hovedsakelig færre gjester.");
+  return t;
+}
+
 async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
   const el = $("gjInnhold");
   const [a, b] = await Promise.all([hentGjester(fra, til), hentGjester(fraF, tilF)]);
@@ -1288,6 +1307,11 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
     h += rad(`Belegg (gjester per kveld / ${PLASSER})`, A.tot / A.dager / PLASSER, B.dager ? B.tot / B.dager / PLASSER : null, pct);
   }
   h += `</table></div>`;
+  // Betraktning
+  const drv = gjesteDrivere(oms, omsF, A.tot, B.tot);
+  const bet = [];
+  if (drv) bet.push(gjesteTekst(drv));
+  h += `<div id="gjBetraktning" class="hjelp" style="margin-top:10px"><b>Betraktning</b><ul style="margin:4px 0 0 18px;padding:0">${bet.map(x => `<li>${x}</li>`).join("")}</ul></div>`;
   // Per ukedag
   let salg = {};
   try { salg = await dagSalg(fra, til); } catch {}
@@ -1296,6 +1320,13 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
   Object.entries(A.dag).forEach(([k, d]) => { const w = parse(k).getDay(); const x = (u[w] ??= { n:0, s1:0, s2:0, oms:0 }); x.n++; x.s1 += d.s1; x.s2 += d.s2; x.oms += salg[k] || 0; });
   const ukeRader = rek.filter(w => u[w]).map(w => { const x = u[w], g = x.s1 + x.s2;
     return `<tr><td>${UD[w]}</td><td>${x.n}</td>${to ? `<td>${n1(x.s1/x.n)}</td><td>${n1(x.s2/x.n)}</td>` : ""}<td>${n1(g/x.n)}</td><td>${pct(g/x.n/PLASSER/(to?2:1))}</td><td>${x.oms && g ? kr(x.oms/g) : "–"}</td></tr>`; }).join("");
+  const ukeListe = rek.filter(w => u[w]).map(w => ({ w, g: (u[w].s1 + u[w].s2) / u[w].n, n: u[w].n }));
+  if (ukeListe.length >= 3 && Math.max(...ukeListe.map(x => x.g)) - Math.min(...ukeListe.map(x => x.g)) >= 1){
+    const lav = [...ukeListe].sort((a,b) => a.g - b.g)[0], høy = [...ukeListe].sort((a,b) => b.g - a.g)[0];
+    const ledig = Math.max(0, PLASSER - lav.g);
+    bet.push(`Travlest er ${UD[høy.w]} med ${høy.g.toLocaleString("nb-NO",{maximumFractionDigits:1})} gjester per kveld, roligst ${UD[lav.w]} med ${lav.g.toLocaleString("nb-NO",{maximumFractionDigits:1})}. `
+      + (ledig >= 2 ? `Fyller dere ${UD[lav.w]} opp til ${PLASSER} gjester, utgjør det ca. ${kr(ledig * lav.n * (drv ? drv.s1 : oms / A.tot))} i perioden ved dagens snitt per gjest.` : ""));
+  }
   h += `<h3 style="font-size:14px;margin:14px 0 6px">Gjester per måned</h3><div id="gjMndGraf"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">Når kommer gjestene?</h3><div id="gjTidGraf"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">Gjester per kveld, per ukedag (snitt i perioden)</h3><div id="gjUkeGraf"></div>`;
@@ -1303,6 +1334,8 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
     <tr><th>Ukedag</th><th>Kvelder</th>${to ? "<th>1. service</th><th>2. service</th>" : ""}<th>Gjester/kveld</th><th>Belegg</th><th>Oms./gjest</th></tr>${ukeRader}</table></div>
     <div class="note">Gjester fra GastroPlanner (reservasjoner og walk-ins). Omsetning per gjest er omsetning eks. mva fra Fiken delt på gjester.${to ? ` Belegg per ukedag er gjester per kveld delt på ${PLASSER * 2} plasser (to servicer).` : ""}</div>`;
   el.innerHTML = h;
+  const bel = $("gjBetraktning");
+  if (bet.length) bel.querySelector("ul").innerHTML = bet.map(x => `<li>${x}</li>`).join(""); else bel.remove();
   tegnGjesteGrafer(fra, til, A, u, to).catch(() => {});
   return { A, B };
 }
@@ -1360,6 +1393,18 @@ async function tegnGjesteGrafer(fra, til, A, u, to){
   const vA = mnd.map(d => mA[ym(d)] || 0), vB = mnd.map(d => mB[ym(new Date(d.getFullYear()-1, d.getMonth(), 1))] || 0);
   const e1 = $("gjMndGraf");
   e1.innerHTML = stolper({ etiketter: mnd.map(d => MND[d.getMonth()].slice(0,3)), serier: [{ navn: "Siste 12 mnd", c: C_NA_G, v: vA }, { navn: "Året før", c: C_FJ_G, v: vB }], fmt: (v) => kkr(v) });
+  {
+    const s3 = vA.slice(-3).reduce((a,b) => a+b, 0), f3 = vB.slice(-3).reduce((a,b) => a+b, 0);
+    const s9 = vA.slice(0, 9).reduce((a,b) => a+b, 0), f9 = vB.slice(0, 9).reduce((a,b) => a+b, 0);
+    if (f3 && f9){
+      const e3 = s3 / f3 - 1, e9 = s9 / f9 - 1;
+      const li = document.createElement("li");
+      li.textContent = `Siste 3 måneder (${MND[mnd[9].getMonth()].slice(0,3)}–${MND[mnd[11].getMonth()].slice(0,3)}) hadde ${e3 >= 0 ? "+" : "−"}${pct(Math.abs(e3))} gjester mot året før, mot ${e9 >= 0 ? "+" : "−"}${pct(Math.abs(e9))} de 9 månedene før det.`
+        + (Math.sign(e3) !== Math.sign(e9) ? (e3 > e9 ? " Utviklingen har snudd til det bedre." : " Utviklingen har snudd nedover.") : "");
+      const bel = $("gjBetraktning");
+      if (bel) bel.querySelector("ul").appendChild(li);
+    }
+  }
   koblInfo(e1, (i) => `${MND[mnd[i].getMonth()]} ${mnd[i].getFullYear()}: <b>${vA[i].toLocaleString("nb-NO")}</b> gjester · året før ${vB[i].toLocaleString("nb-NO")}${vB[i] ? ` (${vA[i]>=vB[i]?"+":"−"}${pct(Math.abs(vA[i]/vB[i]-1))})` : ""}`);
 
   // 2) Ankomst per halvtime i valgt periode
@@ -1550,6 +1595,8 @@ async function tegnRapport(){
   try {
     const [ga, gb] = await Promise.all([hentGjester(fra, til), hentGjester(fj.fra, fj.til)]);
     const GA = gjSum(ga), GB = gjSum(gb);
+    const drvR = gjesteDrivere(A.o, F.o, GA.tot, GB.tot);
+    if (drvR) sum.push(gjesteTekst(drvR, true));
     if (GA.tot) sum.push(`Dere hadde <b>${GA.tot.toLocaleString("nb-NO")} gjester</b>${GB.tot ? ` (i fjor ${GB.tot.toLocaleString("nb-NO")}, ${sgn(GA.tot-GB.tot)}${pct(Math.abs(GA.tot/GB.tot-1))})` : ""}, i snitt ${(GA.tot/GA.dager).toLocaleString("nb-NO",{maximumFractionDigits:1})} per kveld. Omsetning per gjest var ${kr(A.o/GA.tot)}${GB.tot && F.o ? ` mot ${kr(F.o/GB.tot)} i fjor` : ""}.`);
   } catch {}
   sum.push(`Driftsresultatet ble <b>${kr(A.d)}</b> (${pct(andel(A.d,A.o))} av omsetningen) mot ${kr(F.d)} i fjor` + (B ? ` og budsjett ${kr(B.d)}` : "") + ".");
