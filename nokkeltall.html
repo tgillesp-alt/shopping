@@ -1565,17 +1565,17 @@ async function tegnKapasitet(){
   const n1 = (x) => x.toLocaleString("nb-NO", { maximumFractionDigits: 1 }), heltall = (x) => Math.round(x).toLocaleString("nb-NO");
   const d = (x, b) => `<span class="${x >= b ? "up" : "down"}">${x >= b ? "+" : "−"}${kr(Math.abs(x - b))}</span>`;
   const rad = (l, a, b, c) => `<tr><td>${l}</td><td>${a}</td><td>${b}</td><td>${c}</td></tr>`;
-  let h = `<div class="note" style="margin:0 0 6px">Grunnlag: siste 12 måneder (${fmtDato(G.fra)} – ${fmtDato(G.til)}) fra Fiken og GastroPlanner. Omsetning per gjest og antall åpne kvelder holdes som i dag.</div>
+  let h = `<div class="note" style="margin:0 0 6px">Grunnlag: siste 12 måneder (${fmtDato(G.fra)} – ${fmtDato(G.til)}) fra Fiken og GastroPlanner. Omsetning per gjest og antall åpne kvelder holdes som i dag. Kolonnene er to uavhengige scenarioer: «Mål 2027» viser hva vekstmålet krever, «Mulig med … seter» viser hva setene gir hvis de fylles som angitt.</div>
   <div class="scroll"><table>
-    <tr><th></th><th>Siste 12 mnd</th><th>${seter} seter, ${Math.round(fyll*100)} % fylt</th><th>Vekstmål +${Math.round(vekst*100)} %</th></tr>
+    <tr><th></th><th>I dag<br><span class="note">siste 12 mnd</span></th><th>Mål 2027<br><span class="note">+${Math.round(vekst*100)} % omsetning</span></th><th>Mulig med ${seter} seter<br><span class="note">${Math.round(fyll*100)} % fylt</span></th></tr>
     ${rad("Seter", PLASSER, seter, seter)}
-    ${rad("Fyllingsgrad", pct(fyll0), pct(fyll), `${pct(fyllBny)} <span class="note">(${pct(fyllB33)} med ${PLASSER})</span>`)}
-    ${rad("Gjester per kveld", n1(perKveld), n1(gA / G.kvelder), n1(gB / G.kvelder))}
-    ${rad("Gjester per år", heltall(G.gjester), heltall(gA), heltall(gB))}
+    ${rad("Fyllingsgrad", pct(fyll0), `${pct(fyllBny)} <span class="note">(${pct(fyllB33)} med ${PLASSER})</span>`, pct(fyll))}
+    ${rad("Gjester per kveld", n1(perKveld), n1(gB / G.kvelder), n1(gA / G.kvelder))}
+    ${rad("Gjester per år", heltall(G.gjester), heltall(gB), heltall(gA))}
     ${rad("Omsetning per gjest", kr(snitt), kr(snitt), kr(snitt))}
-    ${rad("<b>Omsetning</b>", `<b>${kr(G.oms)}</b>`, `<b>${kr(omsA)}</b><br>${d(omsA, G.oms)}`, `<b>${kr(omsB)}</b><br>${d(omsB, G.oms)}`)}
-    ${rad("<b>Driftsresultat</b>", `<b>${kr(G.res)}</b>`, `<b>${kr(resA)}</b><br>${d(resA, G.res)}`, `<b>${kr(resB)}</b><br>${d(resB, G.res)}`)}
-    ${rad("Margin", pct(G.res / G.oms), pct(resA / omsA), pct(resB / omsB))}
+    ${rad("<b>Omsetning</b>", `<b>${kr(G.oms)}</b>`, `<b>${kr(omsB)}</b><br>${d(omsB, G.oms)}`, `<b>${kr(omsA)}</b><br>${d(omsA, G.oms)}`)}
+    ${rad("<b>Driftsresultat</b>", `<b>${kr(G.res)}</b>`, `<b>${kr(resB)}</b><br>${d(resB, G.res)}`, `<b>${kr(resA)}</b><br>${d(resA, G.res)}`)}
+    ${rad("Margin", pct(G.res / G.oms), pct(resB / omsB), pct(resA / omsA))}
   </table></div>`;
   const tekst = [];
   tekst.push(`Hver ekstra krone i omsetning gir ca. ${Math.round(bidrag*100)} øre i resultat (100 % − varekost ${pct(vkP)} − lønn ${pct(lP)} − 2 % kortgebyr o.l.). Husleie og andre faste kostnader er holdt uendret.`);
