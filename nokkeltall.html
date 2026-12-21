@@ -1296,11 +1296,90 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
   Object.entries(A.dag).forEach(([k, d]) => { const w = parse(k).getDay(); const x = (u[w] ??= { n:0, s1:0, s2:0, oms:0 }); x.n++; x.s1 += d.s1; x.s2 += d.s2; x.oms += salg[k] || 0; });
   const ukeRader = rek.filter(w => u[w]).map(w => { const x = u[w], g = x.s1 + x.s2;
     return `<tr><td>${UD[w]}</td><td>${x.n}</td>${to ? `<td>${n1(x.s1/x.n)}</td><td>${n1(x.s2/x.n)}</td>` : ""}<td>${n1(g/x.n)}</td><td>${pct(g/x.n/PLASSER/(to?2:1))}</td><td>${x.oms && g ? kr(x.oms/g) : "–"}</td></tr>`; }).join("");
+  h += `<h3 style="font-size:14px;margin:14px 0 6px">Gjester per måned</h3><div id="gjMndGraf"></div>
+    <h3 style="font-size:14px;margin:14px 0 6px">Når kommer gjestene?</h3><div id="gjTidGraf"></div>
+    <h3 style="font-size:14px;margin:14px 0 6px">Gjester per kveld, per ukedag</h3><div id="gjUkeGraf"></div>`;
   h += `<h3 style="font-size:14px;margin:14px 0 6px">Per ukedag</h3><div class="scroll"><table>
     <tr><th>Ukedag</th><th>Kvelder</th>${to ? "<th>1. service</th><th>2. service</th>" : ""}<th>Gjester/kveld</th><th>Belegg</th><th>Oms./gjest</th></tr>${ukeRader}</table></div>
-    <div class="note">Gjester fra GastroPlanner (reservasjoner og walk-ins). Omsetning per gjest er netto omsetning fra Fiken delt på gjester.${to ? ` Belegg per ukedag er gjester per kveld delt på ${PLASSER * 2} plasser (to servicer).` : ""}</div>`;
+    <div class="note">Gjester fra GastroPlanner (reservasjoner og walk-ins). Omsetning per gjest er omsetning eks. mva fra Fiken delt på gjester.${to ? ` Belegg per ukedag er gjester per kveld delt på ${PLASSER * 2} plasser (to servicer).` : ""}</div>`;
   el.innerHTML = h;
+  tegnGjesteGrafer(fra, til, A, u, to).catch(() => {});
   return { A, B };
+}
+
+
+// Enkle stolpediagram for gjester (SVG). Trykk på en stolpe for å se tallene.
+const C_NA_G = "#2a78d6", C_FJ_G = "#c9c6bd", C_S2 = "#8fb4e6";
+function stolper({ etiketter, serier, maks, linje, linjeTekst, stablet, fmt }){
+  const W = 640, H = 220, pl = 44, pr = 8, pt = 10, pb = 26, n = etiketter.length;
+  const bw = (W - pl - pr) / n;
+  const topp = maks || Math.max(1, ...etiketter.map((_, i) => stablet ? serier.reduce((t, sr) => t + (sr.v[i] || 0), 0) : Math.max(...serier.map(sr => sr.v[i] || 0))), linje || 0);
+  const steg = niceStep(topp), maxY = Math.ceil(topp / steg) * steg;
+  const Y = (v) => pt + (H - pt - pb) * (1 - v / maxY);
+  let g = "";
+  for (let v = 0; v <= maxY + 1e-9; v += steg) g += `<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eeede8" ${v ? 'stroke-dasharray="3 3"' : ""}/><text x="${pl-5}" y="${Y(v)+3.5}" text-anchor="end" font-size="15" fill="#a8a59d">${fmt ? fmt(v) : Math.round(v)}</text>`;
+  etiketter.forEach((lbl, i) => {
+    const x0 = pl + i * bw, gap = Math.min(6, bw * 0.18);
+    if (stablet){
+      let y0 = 0;
+      serier.forEach(sr => { const v = sr.v[i] || 0; if (v > 0){ g += `<rect x="${x0+gap/2}" y="${Y(y0+v)}" width="${Math.max(1,bw-gap)}" height="${Math.max(0, Y(y0)-Y(y0+v)-(y0?2:0))}" rx="3" fill="${sr.c}"/>`; } y0 += v; });
+    } else {
+      const k = serier.length, w = (bw - gap) / k;
+      serier.forEach((sr, j) => { const v = sr.v[i] || 0; if (v > 0) g += `<rect x="${x0+gap/2+j*w+(j?1:0)}" y="${Y(v)}" width="${Math.max(1,w-(k>1?1:0))}" height="${Y(0)-Y(v)}" rx="3" fill="${Array.isArray(sr.c) ? sr.c[i] : sr.c}"/>`; });
+    }
+    g += `<rect x="${x0}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent" data-i="${i}" style="cursor:pointer"/>`;
+    if (lbl) g += `<text x="${x0+bw/2}" y="${H-6}" text-anchor="middle" font-size="15" fill="#a8a59d">${lbl}</text>`;
+  });
+  if (linje) g += `<line x1="${pl}" x2="${W-pr}" y1="${Y(linje)}" y2="${Y(linje)}" stroke="#d03b3b" stroke-dasharray="5 4"/><text x="${W-pr}" y="${Y(linje)-4}" text-anchor="end" font-size="15" fill="#d03b3b">${linjeTekst||""}</text>`;
+  const leg = serier.map(sr => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px"><i style="width:10px;height:10px;border-radius:3px;background:${sr.c};display:inline-block"></i>${sr.navn}</span>`).join("");
+  return `<div class="note" style="margin:0 0 4px">${serier.length > 1 ? leg : ""}</div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${g}</svg><div class="note gjInfo" style="margin:2px 0 0;min-height:1.3em"></div>`;
+}
+function koblInfo(el, tekst){
+  el.querySelectorAll("rect[data-i]").forEach(r => r.onclick = () => { el.querySelector(".gjInfo").innerHTML = tekst(Number(r.dataset.i)); });
+}
+async function hentGpRader(fra, til){
+  const ut = [];
+  for (let i = 0; i < 20; i++){
+    const { data, error } = await sb.from("gp_gjester").select("dato,tid,gjester").gte("dato", iso(fra)).lte("dato", iso(til)).order("dato").order("tid").range(i*1000, i*1000+999);
+    if (error) throw error;
+    ut.push(...data); if (data.length < 1000) break;
+  }
+  return ut;
+}
+async function tegnGjesteGrafer(fra, til, A, u, to){
+  // 1) Gjester per måned: 12 måneder til og med periodens slutt, mot året før
+  const slutt = new Date(til.getFullYear(), til.getMonth(), 1), start = new Date(slutt.getFullYear(), slutt.getMonth()-11, 1);
+  const [na, fj] = await Promise.all([
+    rpc("gp_gjester_dag", { fra: iso(start), til: iso(new Date(slutt.getFullYear(), slutt.getMonth()+1, 0)), skille: null }),
+    rpc("gp_gjester_dag", { fra: iso(new Date(start.getFullYear()-1, start.getMonth(), 1)), til: iso(new Date(slutt.getFullYear()-1, slutt.getMonth()+1, 0)), skille: null }),
+  ]);
+  const perMnd = (rader) => { const m = {}; rader.forEach(r => { const k = String(r.dato).slice(0,7); m[k] = (m[k]||0) + Number(r.gjester||0); }); return m; };
+  const mA = perMnd(na), mB = perMnd(fj);
+  const mnd = [...Array(12)].map((_, i) => new Date(start.getFullYear(), start.getMonth()+i, 1));
+  const ym = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
+  const vA = mnd.map(d => mA[ym(d)] || 0), vB = mnd.map(d => mB[ym(new Date(d.getFullYear()-1, d.getMonth(), 1))] || 0);
+  const e1 = $("gjMndGraf");
+  e1.innerHTML = stolper({ etiketter: mnd.map(d => MND[d.getMonth()].slice(0,3)), serier: [{ navn: "Siste 12 mnd", c: C_NA_G, v: vA }, { navn: "Året før", c: C_FJ_G, v: vB }], fmt: (v) => kkr(v) });
+  koblInfo(e1, (i) => `${MND[mnd[i].getMonth()]} ${mnd[i].getFullYear()}: <b>${vA[i].toLocaleString("nb-NO")}</b> gjester · året før ${vB[i].toLocaleString("nb-NO")}${vB[i] ? ` (${vA[i]>=vB[i]?"+":"−"}${pct(Math.abs(vA[i]/vB[i]-1))})` : ""}`);
+
+  // 2) Ankomst per halvtime i valgt periode
+  const rader = await hentGpRader(fra, til);
+  const halv = {};
+  rader.forEach(r => { const [h, m] = String(r.tid).split(":").map(Number); if (h < 15) return; const k = `${String(h).padStart(2,"0")}:${m < 30 ? "00" : "30"}`; halv[k] = (halv[k]||0) + Number(r.gjester||0); });
+  const tider = []; for (let h = 16; h <= 21; h++) for (const m of ["00","30"]) tider.push(`${String(h).padStart(2,"0")}:${m}`);
+  const vT = tider.map(t => halv[t] || 0), totT = vT.reduce((a,b) => a+b, 0) || 1;
+  const e2 = $("gjTidGraf");
+  const farger = tider.map(t => !to || t < gjSkille ? C_NA_G : C_S2);
+  e2.innerHTML = stolper({ etiketter: tider.map((t, i) => i % 2 === 0 ? t.slice(0,2) : ""), serier: [{ navn: "Gjester", c: farger, v: vT }] });
+  if (to) e2.querySelector(".note").innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px"><i style="width:10px;height:10px;border-radius:3px;background:${C_NA_G};display:inline-block"></i>1. service (før ${gjSkille})</span><span style="display:inline-flex;align-items:center;gap:5px"><i style="width:10px;height:10px;border-radius:3px;background:${C_S2};display:inline-block"></i>2. service</span>`;
+  koblInfo(e2, (i) => `Booket kl. ${tider[i]}–${i+1 < tider.length ? tider[i+1] : "22:00"}: <b>${vT[i].toLocaleString("nb-NO")}</b> gjester (${pct(vT[i]/totT)} av perioden)`);
+
+  // 3) Gjester per kveld per ukedag (stablet 1./2. service), med linje for 33 plasser
+  const UD = ["søn","man","tir","ons","tor","fre","lør"], rek = [3,4,5,6,0,1,2].filter(w => u[w]);
+  const s1 = rek.map(w => u[w].s1 / u[w].n), s2 = rek.map(w => u[w].s2 / u[w].n);
+  const e3 = $("gjUkeGraf");
+  e3.innerHTML = stolper({ etiketter: rek.map(w => UD[w]), serier: to ? [{ navn: `1. service`, c: C_NA_G, v: s1 }, { navn: `2. service`, c: C_S2, v: s2 }] : [{ navn: "Gjester per kveld", c: C_NA_G, v: s1.map((x,i) => x + s2[i]) }], stablet: true, linje: PLASSER, linjeTekst: `${PLASSER} plasser` });
+  koblInfo(e3, (i) => { const w = rek[i], x = u[w]; return `${["søndag","mandag","tirsdag","onsdag","torsdag","fredag","lørdag"][w]}: <b>${((x.s1+x.s2)/x.n).toLocaleString("nb-NO",{maximumFractionDigits:1})}</b> gjester per kveld` + (to ? ` (1. service ${(x.s1/x.n).toLocaleString("nb-NO",{maximumFractionDigits:1})}, 2. service ${(x.s2/x.n).toLocaleString("nb-NO",{maximumFractionDigits:1})})` : "") + ` · ${x.n} kvelder`; });
 }
 
 // Innlesing av bookingliste (PDF) – leser kun dato, klokkeslett og antall gjester
