@@ -451,7 +451,7 @@ async function tegn(){
   const oms = sumG(na,"salg"), vk = sumG(na,"varekost"), lonn = sumG(na,"lonn");
   const omsF = sumG(fjor,"salg"), vkF = sumG(fjor,"varekost"), lonnF = sumG(fjor,"lonn");
   const gj = await tegnGjester(fra, til, fraF, tilF, oms, omsF);
-  const gjLinje = !gj ? "" : `<br>Gjester ${gj.A.tot.toLocaleString("nb-NO")}${gj.B.tot ? ` (i fjor ${gj.B.tot.toLocaleString("nb-NO")})` : ""} · ${kr(oms / gj.A.tot)} per gjest eks. mva (${kr(oms * 1.25 / gj.A.tot)} inkl.)`;
+  const gjLinje = !gj ? "" : `<br>Gjester ${gj.A.tot.toLocaleString("nb-NO")}${gj.B.tot ? ` (i fjor ${gj.B.tot.toLocaleString("nb-NO")})` : ""} · ${kr(oms / gj.A.tot)} per gjest`;
   const adkAv = (r) => sumG(r,"annet") - sumG(r,"annet","Tips");
   const adk = adkAv(na), adkF = adkAv(fjor);
   const res = oms - vk - lonn - adk, resF = omsF - vkF - lonnF - adkF;
@@ -1278,8 +1278,7 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
   h += rad("Gjester", A.tot, B.tot, (v) => Math.round(v).toLocaleString("nb-NO"));
   h += rad("Kvelder med gjester", A.dager, B.dager, (v) => String(v));
   h += rad("Gjester per kveld", A.tot / A.dager, B.dager ? B.tot / B.dager : null, n1);
-  h += rad("Omsetning per gjest eks. mva", oms / A.tot, B.tot ? omsF / B.tot : null, kr);
-  h += rad("Omsetning per gjest inkl. mva", oms * 1.25 / A.tot, B.tot ? omsF * 1.25 / B.tot : null, kr);
+  h += rad("Omsetning per gjest", oms / A.tot, B.tot ? omsF / B.tot : null, kr);
   if (to){
     h += rad(`1. service (før ${gjSkille}) per kveld`, A.s1 / A.dager, B.dager ? B.s1 / B.dager : null, n1);
     h += rad(`– belegg av ${PLASSER} plasser`, A.s1 / A.dager / PLASSER, B.dager ? B.s1 / B.dager / PLASSER : null, pct);
@@ -1296,13 +1295,13 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
   const u = {};
   Object.entries(A.dag).forEach(([k, d]) => { const w = parse(k).getDay(); const x = (u[w] ??= { n:0, s1:0, s2:0, oms:0 }); x.n++; x.s1 += d.s1; x.s2 += d.s2; x.oms += salg[k] || 0; });
   const ukeRader = rek.filter(w => u[w]).map(w => { const x = u[w], g = x.s1 + x.s2;
-    return `<tr><td>${UD[w]}</td><td>${x.n}</td>${to ? `<td>${n1(x.s1/x.n)}</td><td>${n1(x.s2/x.n)}</td>` : ""}<td>${n1(g/x.n)}</td><td>${pct(g/x.n/PLASSER/(to?2:1))}</td><td>${x.oms && g ? kr(x.oms/g) : "–"}</td><td>${x.oms && g ? kr(x.oms*1.25/g) : "–"}</td></tr>`; }).join("");
+    return `<tr><td>${UD[w]}</td><td>${x.n}</td>${to ? `<td>${n1(x.s1/x.n)}</td><td>${n1(x.s2/x.n)}</td>` : ""}<td>${n1(g/x.n)}</td><td>${pct(g/x.n/PLASSER/(to?2:1))}</td><td>${x.oms && g ? kr(x.oms/g) : "–"}</td></tr>`; }).join("");
   h += `<h3 style="font-size:14px;margin:14px 0 6px">Gjester per måned</h3><div id="gjMndGraf"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">Når kommer gjestene?</h3><div id="gjTidGraf"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">Gjester per kveld, per ukedag</h3><div id="gjUkeGraf"></div>`;
   h += `<h3 style="font-size:14px;margin:14px 0 6px">Per ukedag</h3><div class="scroll"><table>
-    <tr><th>Ukedag</th><th>Kvelder</th>${to ? "<th>1. service</th><th>2. service</th>" : ""}<th>Gjester/kveld</th><th>Belegg</th><th>Oms./gjest eks. mva</th><th>inkl. mva</th></tr>${ukeRader}</table></div>
-    <div class="note">Gjester fra GastroPlanner (reservasjoner og walk-ins). Omsetning per gjest er omsetning fra Fiken delt på gjester – eks. mva, og inkl. mva (× 1,25) som på regningen.${to ? ` Belegg per ukedag er gjester per kveld delt på ${PLASSER * 2} plasser (to servicer).` : ""}</div>`;
+    <tr><th>Ukedag</th><th>Kvelder</th>${to ? "<th>1. service</th><th>2. service</th>" : ""}<th>Gjester/kveld</th><th>Belegg</th><th>Oms./gjest</th></tr>${ukeRader}</table></div>
+    <div class="note">Gjester fra GastroPlanner (reservasjoner og walk-ins). Omsetning per gjest er omsetning eks. mva fra Fiken delt på gjester.${to ? ` Belegg per ukedag er gjester per kveld delt på ${PLASSER * 2} plasser (to servicer).` : ""}</div>`;
   el.innerHTML = h;
   tegnGjesteGrafer(fra, til, A, u, to).catch(() => {});
   return { A, B };
