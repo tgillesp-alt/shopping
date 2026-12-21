@@ -171,10 +171,7 @@
   <section>
     <div class="bar" style="margin:0 0 6px">
       <h2 style="margin:0;flex:1">Gjester per service</h2>
-      <label class="note" style="margin:0">Skille
-        <select id="gjSkille" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 6px;background:var(--card)">
-          <option value="">Én service</option><option>18:00</option><option>18:30</option><option>19:00</option><option>19:30</option><option>20:00</option>
-        </select></label>
+
     </div>
     <div id="gjInnhold"><div class="note">Ingen gjestetall ennå – last opp bookinglisten fra GastroPlanner under Verktøy.</div></div>
   </section>
@@ -1250,10 +1247,7 @@ async function tegnBudsjettMotFaktisk(){
 
 // ---- Gjester (GastroPlanner) ----
 const PLASSER = 33;
-let gjSkille = "19:00";
-try { const v = localStorage.getItem("gjester-skille"); if (v !== null) gjSkille = v; } catch {}
-$("gjSkille").value = gjSkille;
-$("gjSkille").onchange = (e) => { gjSkille = e.target.value; try { localStorage.setItem("gjester-skille", gjSkille); } catch {} tegn(); };
+const gjSkille = "19:00";   // 1. service: bookinger før 19:00, 2. service: fra 19:00
 async function hentGjester(fra, til){
   try { return await rpc("gp_gjester_dag", { fra: iso(fra), til: iso(til), skille: gjSkille || null }); } catch { return null; }
 }
@@ -1784,7 +1778,7 @@ const HJELP = [
   [/^Omsetning per/, `<p>Omsetningen i valgt periode mot i fjor. <b>Per dag</b> sammenligner med samme ukedag i fjor (364 dager tilbake), og dager dere hadde stengt er utelatt. <b>Akkumulert</b> viser summen så langt i perioden.</p>
     <p>Trykk på grafen for å se tallene for en dag eller måned.</p>`],
   [/^Gjester per service/, `<p>Antall gjester fra GastroPlanner (reservasjoner og walk-ins) i valgt periode, mot samme periode i fjor.</p>
-    <ul><li><b>Skille</b>: klokkeslettet som deler kvelden i 1. og 2. service, basert på bookingtidspunktet. Velg «Én service» for å se kvelden samlet.</li>
+    <ul><li><b>1. service</b> er bookinger før kl. 19:00, <b>2. service</b> fra kl. 19:00.</li>
     <li><b>Belegg</b>: gjester per kveld delt på ${33} plasser per service.</li>
     <li><b>Omsetning per gjest</b>: netto omsetning fra Fiken delt på antall gjester.</li></ul>
     <p>Last opp ny bookingliste under <b>Verktøy</b> for å oppdatere tallene.</p>`],
