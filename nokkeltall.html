@@ -169,6 +169,17 @@
   </section>
 
   <section>
+    <div class="bar" style="margin:0 0 6px">
+      <h2 style="margin:0;flex:1">Gjester per service</h2>
+      <label class="note" style="margin:0">Skille
+        <select id="gjSkille" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 6px;background:var(--card)">
+          <option value="">Én service</option><option>18:00</option><option>18:30</option><option>19:00</option><option>19:30</option><option>20:00</option>
+        </select></label>
+    </div>
+    <div id="gjInnhold"><div class="note">Ingen gjestetall ennå – last opp bookinglisten fra GastroPlanner under Verktøy.</div></div>
+  </section>
+
+  <section>
     <h2>Per kategori</h2>
     <div class="scroll"><table id="katTab"></table></div>
     <div class="note">Varekost per kategori forutsetter at salgs- og innkjøpskontoene har samme kategori i tabellen <code>fiken_kontoer</code>.</div>
@@ -261,6 +272,12 @@
     </div>
     <div class="scroll"><table id="bdTab"></table></div>
     <div class="note" id="bdStatus">Beløp i kroner eks. mva. «Fyll ut» lager et forslag fra fjorårets faktiske tall – trykk «?» øverst for forklaring. Juster deretter enkeltmåneder og trykk Lagre.</div>
+  </section>
+
+  <section>
+    <h2>Gjester fra GastroPlanner</h2>
+    <div class="note" style="margin-top:0">Last opp bookinglisten som PDF (GastroPlanner → bookingliste → skriv ut / del som PDF). Bare dato, klokkeslett og antall gjester leses – navn, e-post og telefon lagres aldri. Datoene i filen erstatter det som ligger der fra før.</div>
+    <div class="bar" style="margin:10px 0 0"><input type="file" id="gpFil" accept="application/pdf,.pdf"><span class="status" id="gpStatus"></span></div>
   </section>
 
   <section>
@@ -433,6 +450,8 @@ async function tegn(){
     + (apA.perDag && apB?.perDag ? ` · <span class="${apA.perDag>=apB.perDag?"up":"down"}">${apA.perDag>=apB.perDag?"+":"−"}${pct(Math.abs(apA.perDag/apB.perDag-1))}</span> per dag` : "");
   const oms = sumG(na,"salg"), vk = sumG(na,"varekost"), lonn = sumG(na,"lonn");
   const omsF = sumG(fjor,"salg"), vkF = sumG(fjor,"varekost"), lonnF = sumG(fjor,"lonn");
+  const gj = await tegnGjester(fra, til, fraF, tilF, oms, omsF);
+  const gjLinje = !gj ? "" : `<br>Gjester ${gj.A.tot.toLocaleString("nb-NO")}${gj.B.tot ? ` (i fjor ${gj.B.tot.toLocaleString("nb-NO")})` : ""} · ${kr(oms / gj.A.tot)} per gjest`;
   const adkAv = (r) => sumG(r,"annet") - sumG(r,"annet","Tips");
   const adk = adkAv(na), adkF = adkAv(fjor);
   const res = oms - vk - lonn - adk, resF = omsF - vkF - lonnF - adkF;
@@ -449,7 +468,7 @@ async function tegn(){
   const pp = (a, b) => (a == null || b == null) ? "" : ` · i fjor ${pct(b)}`;
   $("tiles").innerHTML = [
     tile("Omsetning", kr(oms),
-      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + apLinje + bLinje(oms, bud?.salg, false) + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}${oms ? ` · ${pct(tipsPeriode/(oms*1.25))} av brutto` : ""}` : "")),
+      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + apLinje + gjLinje + bLinje(oms, bud?.salg, false) + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}${oms ? ` · ${pct(tipsPeriode/(oms*1.25))} av brutto` : ""}` : "")),
     tile("Varekost", pct(oms ? vk/oms : null), kr(vk) + pp(oms, omsF ? vkF/omsF : null) + bPst(vk, bud?.varekost)),
     tile("Lønnskost", pct(oms ? lonn/oms : null), kr(lonn) + pp(oms, omsF ? lonnF/omsF : null) + bPst(lonn, bud?.lonn)),
     tile("Prime cost", pct(oms ? (vk+lonn)/oms : null), "Varekost + lønn" + pp(oms, omsF ? (vkF+lonnF)/omsF : null)),
@@ -465,6 +484,7 @@ async function tegn(){
   await tegnSerie(fra, til);
   await tegnManeder(til);
   await tegnLager();
+  visGpStatus();
   await tegnBudsjett();
   if (aktivFane === "priser" || kalkVarer !== null) await tegnPriser();
   if (aktivFane === "rapport") await tegnRapport();
@@ -1227,6 +1247,120 @@ async function tegnBudsjettMotFaktisk(){
 }
 
 
+
+// ---- Gjester (GastroPlanner) ----
+const PLASSER = 33;
+let gjSkille = "19:00";
+try { const v = localStorage.getItem("gjester-skille"); if (v !== null) gjSkille = v; } catch {}
+$("gjSkille").value = gjSkille;
+$("gjSkille").onchange = (e) => { gjSkille = e.target.value; try { localStorage.setItem("gjester-skille", gjSkille); } catch {} tegn(); };
+async function hentGjester(fra, til){
+  try { return await rpc("gp_gjester_dag", { fra: iso(fra), til: iso(til), skille: gjSkille || null }); } catch { return null; }
+}
+function gjSum(rader){
+  const dag = {};
+  (rader || []).forEach(r => { const d = (dag[String(r.dato).slice(0,10)] ??= { s1:0, s2:0 }); d["s" + r.service] += Number(r.gjester||0); });
+  const dager = Object.keys(dag).length;
+  const s1 = Object.values(dag).reduce((t,d) => t + d.s1, 0), s2 = Object.values(dag).reduce((t,d) => t + d.s2, 0);
+  return { dag, dager, s1, s2, tot: s1 + s2 };
+}
+async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
+  const el = $("gjInnhold");
+  const [a, b] = await Promise.all([hentGjester(fra, til), hentGjester(fraF, tilF)]);
+  if (a === null){ el.innerHTML = `<div class="note">Kjør gjester.sql i Supabase for å slå på gjestetall.</div>`; return null; }
+  const A = gjSum(a), B = gjSum(b);
+  if (!A.tot){ el.innerHTML = `<div class="note">Ingen gjestetall for perioden. Last opp bookinglisten fra GastroPlanner under Verktøy.</div>`; return null; }
+  const to = !!gjSkille;
+  const e = (x, y, høyBra = true) => (!y || x == null) ? "–" : `<span class="${(x >= y) === høyBra ? "up" : "down"}">${x>=y?"+":"−"}${pct(Math.abs(x/y-1))}</span>`;
+  const n1 = (x) => x == null ? "–" : x.toLocaleString("nb-NO", { maximumFractionDigits: 1 });
+  const rad = (lbl, x, y, fmt, høyBra = true) => `<tr><td>${lbl}</td><td>${fmt(x)}</td><td>${y ? fmt(y) : "–"}</td><td>${e(x, y, høyBra)}</td></tr>`;
+  let h = `<div class="scroll"><table><tr><th></th><th>Periode</th><th>I fjor</th><th>Endring</th></tr>`;
+  h += rad("Gjester", A.tot, B.tot, (v) => Math.round(v).toLocaleString("nb-NO"));
+  h += rad("Kvelder med gjester", A.dager, B.dager, (v) => String(v));
+  h += rad("Gjester per kveld", A.tot / A.dager, B.dager ? B.tot / B.dager : null, n1);
+  h += rad("Omsetning per gjest", oms / A.tot, B.tot ? omsF / B.tot : null, kr);
+  if (to){
+    h += rad(`1. service (før ${gjSkille}) per kveld`, A.s1 / A.dager, B.dager ? B.s1 / B.dager : null, n1);
+    h += rad(`– belegg av ${PLASSER} plasser`, A.s1 / A.dager / PLASSER, B.dager ? B.s1 / B.dager / PLASSER : null, pct);
+    h += rad(`2. service (fra ${gjSkille}) per kveld`, A.s2 / A.dager, B.dager ? B.s2 / B.dager : null, n1);
+    h += rad(`– belegg av ${PLASSER} plasser`, A.s2 / A.dager / PLASSER, B.dager ? B.s2 / B.dager / PLASSER : null, pct);
+  } else {
+    h += rad(`Belegg (gjester per kveld / ${PLASSER})`, A.tot / A.dager / PLASSER, B.dager ? B.tot / B.dager / PLASSER : null, pct);
+  }
+  h += `</table></div>`;
+  // Per ukedag
+  let salg = {};
+  try { salg = await dagSalg(fra, til); } catch {}
+  const UD = ["søndag","mandag","tirsdag","onsdag","torsdag","fredag","lørdag"], rek = [3,4,5,6,0,1,2];
+  const u = {};
+  Object.entries(A.dag).forEach(([k, d]) => { const w = parse(k).getDay(); const x = (u[w] ??= { n:0, s1:0, s2:0, oms:0 }); x.n++; x.s1 += d.s1; x.s2 += d.s2; x.oms += salg[k] || 0; });
+  const ukeRader = rek.filter(w => u[w]).map(w => { const x = u[w], g = x.s1 + x.s2;
+    return `<tr><td>${UD[w]}</td><td>${x.n}</td>${to ? `<td>${n1(x.s1/x.n)}</td><td>${n1(x.s2/x.n)}</td>` : ""}<td>${n1(g/x.n)}</td><td>${pct(g/x.n/PLASSER/(to?2:1))}</td><td>${x.oms && g ? kr(x.oms/g) : "–"}</td></tr>`; }).join("");
+  h += `<h3 style="font-size:14px;margin:14px 0 6px">Per ukedag</h3><div class="scroll"><table>
+    <tr><th>Ukedag</th><th>Kvelder</th>${to ? "<th>1. service</th><th>2. service</th>" : ""}<th>Gjester/kveld</th><th>Belegg</th><th>Oms./gjest</th></tr>${ukeRader}</table></div>
+    <div class="note">Gjester fra GastroPlanner (reservasjoner og walk-ins). Omsetning per gjest er netto omsetning fra Fiken delt på gjester.${to ? ` Belegg per ukedag er gjester per kveld delt på ${PLASSER * 2} plasser (to servicer).` : ""}</div>`;
+  el.innerHTML = h;
+  return { A, B };
+}
+
+// Innlesing av bookingliste (PDF) – leser kun dato, klokkeslett og antall gjester
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
+const PDFJS_WORKER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+async function lesBookingPdf(fil, fremdrift){
+  const pdfjs = await import(PDFJS);
+  pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  const doc = await pdfjs.getDocument({ data: await fil.arrayBuffer() }).promise;
+  const datoRe = /^(\d{2})-(\d{2})-(\d{4})$/, tidRe = /^\d{1,2}:\d{2}$/;
+  let gx = null; const ut = [];
+  for (let p = 1; p <= doc.numPages; p++){
+    const side = await doc.getPage(p);
+    const items = (await side.getTextContent()).items.filter(i => i.str && i.str.trim())
+      .map(i => ({ t: i.str.trim(), x: i.transform[4], y: i.transform[5], w: i.width || 0 }));
+    const hode = items.find(i => i.t === "Guests" || i.t === "Gjester");
+    if (hode) gx = hode.x + hode.w / 2;
+    const datoer = items.filter(i => datoRe.test(i.t) && i.x < 120).sort((a,b) => b.y - a.y);
+    datoer.forEach((d, n) => {
+      const topp = d.y + 3, bunn = n + 1 < datoer.length ? datoer[n+1].y + 3 : -1;
+      const linje = items.filter(i => i.y <= topp && i.y > bunn);
+      const tid = linje.find(i => tidRe.test(i.t) && i.x < 220);
+      const g = gx == null ? null : linje.find(i => /^\d{1,3}$/.test(i.t) && Math.abs(i.x + i.w/2 - gx) < 25);
+      if (!tid || !g) return;
+      const [, dd, mm, yy] = d.t.match(datoRe);
+      const [hh, mi] = tid.t.split(":");
+      ut.push({ dato: `${yy}-${mm}-${dd}`, tid: `${hh.padStart(2,"0")}:${mi}`, gjester: Number(g.t) });
+    });
+    if (fremdrift) fremdrift(p, doc.numPages);
+  }
+  return ut;
+}
+$("gpFil").onchange = async (e) => {
+  const fil = e.target.files[0]; if (!fil) return;
+  const st = $("gpStatus");
+  try {
+    st.textContent = "Leser PDF …";
+    const rader = await lesBookingPdf(fil, (p, n) => st.textContent = `Leser side ${p} av ${n} …`);
+    if (!rader.length){ st.textContent = "Fant ingen bookinger i filen. Er det bookinglisten fra GastroPlanner?"; return; }
+    const agg = {};
+    rader.forEach(r => { const k = r.dato + "|" + r.tid; const x = (agg[k] ??= { dato: r.dato, tid: r.tid, gjester: 0, bookinger: 0 }); x.gjester += r.gjester; x.bookinger++; });
+    const liste = Object.values(agg);
+    const fra = liste.reduce((m,r) => r.dato < m ? r.dato : m, "9999"), til = liste.reduce((m,r) => r.dato > m ? r.dato : m, "0000");
+    st.textContent = `Lagrer ${rader.length} bookinger (${fra} – ${til}) …`;
+    const del = await sb.from("gp_gjester").delete().gte("dato", fra).lte("dato", til);
+    if (del.error) throw new Error(del.error.message);
+    for (let i = 0; i < liste.length; i += 500){
+      const r = await sb.from("gp_gjester").upsert(liste.slice(i, i + 500));
+      if (r.error) throw new Error(r.error.message);
+    }
+    const sum = rader.reduce((t,r) => t + r.gjester, 0);
+    st.textContent = `Ferdig: ${rader.length} bookinger, ${sum.toLocaleString("nb-NO")} gjester, ${fmtDato(parse(fra))} – ${fmtDato(parse(til))}.`;
+    e.target.value = "";
+    tegn();
+  } catch(err){ st.textContent = "Feil: " + err.message; }
+};
+async function visGpStatus(){
+  try { const r = (await rpc("gp_gjester_status", {}))[0]; if (r?.fra && !$("gpStatus").textContent) $("gpStatus").textContent = `Har gjestetall ${fmtDato(parse(String(r.fra)))} – ${fmtDato(parse(String(r.til)))} (${Number(r.gjester).toLocaleString("nb-NO")} gjester).`; } catch {}
+}
+
 // ---- Rapport (måned / kvartal) ----
 const KV = ["1. kvartal","2. kvartal","3. kvartal","4. kvartal"];
 function rapValg(){
@@ -1334,6 +1468,11 @@ async function tegnRapport(){
     const ed = apA.perDag / apB.perDag - 1, edg = apA.dager - apB.dager;
     sum.push(`Snitt per åpningsdag var ${kr(apA.perDag)} (${sgn(ed)}${pct(Math.abs(ed))})` + (edg ? ` med ${Math.abs(edg)} ${edg > 0 ? "flere" : "færre"} åpningsdager enn i fjor` : " med like mange åpningsdager som i fjor") + ".");
   }
+  try {
+    const [ga, gb] = await Promise.all([hentGjester(fra, til), hentGjester(fj.fra, fj.til)]);
+    const GA = gjSum(ga), GB = gjSum(gb);
+    if (GA.tot) sum.push(`Dere hadde <b>${GA.tot.toLocaleString("nb-NO")} gjester</b>${GB.tot ? ` (i fjor ${GB.tot.toLocaleString("nb-NO")}, ${sgn(GA.tot-GB.tot)}${pct(Math.abs(GA.tot/GB.tot-1))})` : ""}, i snitt ${(GA.tot/GA.dager).toLocaleString("nb-NO",{maximumFractionDigits:1})} per kveld. Omsetning per gjest var ${kr(A.o/GA.tot)}${GB.tot && F.o ? ` mot ${kr(F.o/GB.tot)} i fjor` : ""}.`);
+  } catch {}
   sum.push(`Driftsresultatet ble <b>${kr(A.d)}</b> (${pct(andel(A.d,A.o))} av omsetningen) mot ${kr(F.d)} i fjor` + (B ? ` og budsjett ${kr(B.d)}` : "") + ".");
   // Største driver i prosentpoeng
   const drivere = [["Varekost", andel(A.v,A.o), andel(F.v,F.o)], ["Lønn", andel(A.l,A.o), andel(F.l,F.o)], ["ADK", andel(A.a,A.o), andel(F.a,F.o)]]
@@ -1471,6 +1610,13 @@ const HJELP = [
     <p><b>Skriv ut / PDF</b> skriver bare ut rapporten – velg «Lagre som PDF» for å sende den videre.</p>`],
   [/^Omsetning per/, `<p>Omsetningen i valgt periode mot i fjor. <b>Per dag</b> sammenligner med samme ukedag i fjor (364 dager tilbake), og dager dere hadde stengt er utelatt. <b>Akkumulert</b> viser summen så langt i perioden.</p>
     <p>Trykk på grafen for å se tallene for en dag eller måned.</p>`],
+  [/^Gjester per service/, `<p>Antall gjester fra GastroPlanner (reservasjoner og walk-ins) i valgt periode, mot samme periode i fjor.</p>
+    <ul><li><b>Skille</b>: klokkeslettet som deler kvelden i 1. og 2. service, basert på bookingtidspunktet. Velg «Én service» for å se kvelden samlet.</li>
+    <li><b>Belegg</b>: gjester per kveld delt på ${33} plasser per service.</li>
+    <li><b>Omsetning per gjest</b>: netto omsetning fra Fiken delt på antall gjester.</li></ul>
+    <p>Last opp ny bookingliste under <b>Verktøy</b> for å oppdatere tallene.</p>`],
+  [/^Gjester fra GastroPlanner/, `<p>I GastroPlanner: åpne bookinglisten, velg periode og del/skriv ut som PDF. Last opp filen her.</p>
+    <p>Bare dato, klokkeslett og antall gjester leses – navn, e-post og telefon lagres aldri. Datoene i filen erstatter det som ligger der fra før, så du kan trygt laste opp samme periode på nytt.</p>`],
   [/^Per kategori/, `<p>Omsetning per salgskonto (mat, vin, øl …) med andel og endring mot i fjor. Varekost % per kategori forutsetter at innkjøpet er ført på tilsvarende varekostkonto i Fiken.</p>`],
   [/^Innkjøp per leverandør/, `<p>Innkjøp eks. mva per leverandør i perioden, mot samme periode i fjor. Velg kategori i nedtrekkslisten – den styrer også tabellen «per måned» under.</p>
     <p>Endringene er ikke fargelagt: mer innkjøp hos én leverandør er ikke bra eller dårlig i seg selv.</p>`],
@@ -1532,7 +1678,7 @@ leggTilHjelp();
 
 // ---- Faner ----
 const FANE_FOR = [
-  [/^Omsetning per|^Siste 13/, "oversikt"],
+  [/^Omsetning per|^Siste 13|^Gjester per service/, "oversikt"],
   [/^Rapport|^Månedsrapport|^Kvartalsrapport/, "rapport"],
   [/^Per kategori|^Innkjøp per|^Matkost|^Varekost per|^[A-ZÆØÅ][a-zæøå]+kost per måned/, "varekost"],
   [/^Andre driftskostnader/, "adk"],
