@@ -1327,7 +1327,8 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
     bet.push(`Travlest er ${UD[høy.w]} med ${høy.g.toLocaleString("nb-NO",{maximumFractionDigits:1})} gjester per kveld, roligst ${UD[lav.w]} med ${lav.g.toLocaleString("nb-NO",{maximumFractionDigits:1})}. `
       + (ledig >= 2 ? `Fyller dere ${UD[lav.w]} opp til ${PLASSER} gjester, utgjør det ca. ${kr(ledig * lav.n * (drv ? drv.s1 : oms / A.tot))} i perioden ved dagens snitt per gjest.` : ""));
   }
-  h += `<h3 style="font-size:14px;margin:14px 0 6px">Gjester per måned</h3><div id="gjMndGraf"></div>
+  h += `<h3 style="font-size:14px;margin:14px 0 6px">Gjester per måned mot i fjor</h3><div id="gjMndGraf"></div>
+    <h3 style="font-size:14px;margin:14px 0 6px">Omsetning per gjest per måned</h3><div id="gjSnittGraf"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">Når kommer gjestene?</h3><div id="gjTidGraf"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">Gjester per kveld, per ukedag (snitt i perioden)</h3><div id="gjUkeGraf"></div>`;
   h += `<h3 style="font-size:14px;margin:14px 0 2px">Per ukedag</h3><div class="note" style="margin:0 0 6px">Snitt for alle kvelder i perioden ${fmtDato(fra)} – ${fmtDato(til)}. «Kvelder» er hvor mange av den ukedagen dere hadde åpent.</div><div class="scroll"><table>
@@ -1367,6 +1368,39 @@ function stolper({ etiketter, serier, maks, linje, linjeTekst, stablet, fmt }){
   const leg = serier.map(sr => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px"><i style="width:10px;height:10px;border-radius:3px;background:${sr.c};display:inline-block"></i>${sr.navn}</span>`).join("");
   return `<div class="note" style="margin:0 0 4px">${serier.length > 1 ? leg : ""}</div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${g}</svg><div class="note gjInfo" style="margin:2px 0 0;min-height:1.3em"></div>`;
 }
+// Linjediagram i samme stil som omsetningsgrafen: i år heltrukket blå, i fjor stiplet grå, % endring under
+function linjeGraf({ etiketter, a, b, fmt, delvisSiste }){
+  const W = 640, H = 230, pl = 58, pr = 34, pt = 14, pb = 26, n = etiketter.length;
+  const alle = [...a, ...b].filter(v => v != null && isFinite(v));
+  if (!alle.length) return `<div class="note">Ingen data.</div>`;
+  const hi0 = Math.max(...alle), lo0 = Math.min(...alle, hi0 * 0.6);
+  const steg = niceStep((hi0 - lo0) || hi0 || 1);
+  const lo = Math.max(0, Math.floor(lo0 / steg) * steg), hi = Math.ceil(hi0 / steg) * steg;
+  const X = (i) => pl + (W - pl - pr) * (n === 1 ? 0.5 : i / (n - 1));
+  const Y = (v) => pt + (H - pt - pb) * (1 - (v - lo) / ((hi - lo) || 1));
+  let g = "";
+  for (let v = lo; v <= hi + 1e-9; v += steg) g += `<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eeede8" stroke-dasharray="3 3"/><text x="${pl-6}" y="${Y(v)+4.5}" text-anchor="end" font-size="14" fill="#a8a59d">${fmt(v)}</text>`;
+  const sti = (v, slutt) => v.map((y, i) => y == null || i > slutt ? null : `${X(i)},${Y(y)}`).filter(Boolean).join(" ");
+  const sisteHel = delvisSiste ? n - 2 : n - 1;
+  g += `<polyline points="${sti(b, n-1)}" fill="none" stroke="#a8a59d" stroke-width="2.5" stroke-dasharray="6 5"/>`;
+  g += `<polyline points="${sti(a, sisteHel)}" fill="none" stroke="#2a78d6" stroke-width="3"/>`;
+  if (delvisSiste && a[n-1] != null && a[n-2] != null) g += `<line x1="${X(n-2)}" y1="${Y(a[n-2])}" x2="${X(n-1)}" y2="${Y(a[n-1])}" stroke="#2a78d6" stroke-width="3" stroke-dasharray="4 4"/>`;
+  b.forEach((y, i) => { if (y != null) g += (delvisSiste && i === n-1) ? `<circle cx="${X(i)}" cy="${Y(y)}" r="6" fill="#fff" stroke="#a8a59d" stroke-width="3"/>` : `<circle cx="${X(i)}" cy="${Y(y)}" r="5" fill="#a8a59d"/>`; });
+  a.forEach((y, i) => { if (y != null) g += (delvisSiste && i === n-1) ? `<circle cx="${X(i)}" cy="${Y(y)}" r="6.5" fill="#fff" stroke="#2a78d6" stroke-width="3"/>` : `<circle cx="${X(i)}" cy="${Y(y)}" r="5.5" fill="#2a78d6"/>`; });
+  etiketter.forEach((l, i) => { g += `<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="14" fill="#a8a59d">${l}${delvisSiste && i === n-1 ? "*" : ""}</text>`; });
+  const bw = (W - pl - pr) / Math.max(1, n - 1);
+  etiketter.forEach((_, i) => { g += `<rect x="${X(i)-bw/2}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent" data-i="${i}" style="cursor:pointer"/>`; });
+  const trang = n > 7;
+  const pst = etiketter.map((_, i) => {
+    if (!b[i] || a[i] == null) return "";
+    const d = a[i] / b[i] - 1;
+    return `<span style="position:absolute;top:${trang && i%2 ? 16 : 0}px;left:${(X(i)/W*100).toFixed(2)}%;transform:translateX(-50%);font-size:12px;white-space:nowrap" class="${d>=0?"up":"down"}">${d>=0?"+":"−"}${Math.round(Math.abs(d)*100)}%</span>`;
+  }).join("");
+  return `<div class="note" style="margin:0 0 4px"><span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px"><i style="width:16px;height:3px;background:#2a78d6;display:inline-block"></i>Siste 12 mnd</span><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:16px;border-top:3px dashed #a8a59d;display:inline-block"></i>Året før</span>${delvisSiste ? " · * = ufullstendig måned, sammenlignet med samme dager i fjor" : ""}</div>`
+    + `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${g}</svg>`
+    + `<div style="position:relative;height:${trang?32:18}px;width:100%">${pst}</div><div class="note gjInfo" style="margin:2px 0 0;min-height:1.3em"></div>`;
+}
+
 function koblInfo(el, tekst){
   el.querySelectorAll("rect[data-i]").forEach(r => r.onclick = () => { el.querySelector(".gjInfo").innerHTML = tekst(Number(r.dataset.i)); });
 }
@@ -1387,12 +1421,28 @@ async function tegnGjesteGrafer(fra, til, A, u, to){
     rpc("gp_gjester_dag", { fra: iso(new Date(start.getFullYear()-1, start.getMonth(), 1)), til: iso(new Date(slutt.getFullYear()-1, slutt.getMonth()+1, 0)), skille: null }),
   ]);
   const perMnd = (rader) => { const m = {}; rader.forEach(r => { const k = String(r.dato).slice(0,7); m[k] = (m[k]||0) + Number(r.gjester||0); }); return m; };
-  const mA = perMnd(na), mB = perMnd(fj);
+  // Inneværende (ufullstendig) måned: sammenlign med samme dager i fjor
+  const delvis = til < new Date(til.getFullYear(), til.getMonth()+1, 0);
+  const fjKutt = delvis ? fj.filter(r => { const d = parse(String(r.dato).slice(0,10)); return !(d.getFullYear() === til.getFullYear()-1 && d.getMonth() === til.getMonth() && d.getDate() > til.getDate()); }) : fj;
+  const mA = perMnd(na), mB = perMnd(fjKutt);
   const mnd = [...Array(12)].map((_, i) => new Date(start.getFullYear(), start.getMonth()+i, 1));
   const ym = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
   const vA = mnd.map(d => mA[ym(d)] || 0), vB = mnd.map(d => mB[ym(new Date(d.getFullYear()-1, d.getMonth(), 1))] || 0);
   const e1 = $("gjMndGraf");
-  e1.innerHTML = stolper({ etiketter: mnd.map(d => MND[d.getMonth()].slice(0,3)), serier: [{ navn: "Siste 12 mnd", c: C_NA_G, v: vA }, { navn: "Året før", c: C_FJ_G, v: vB }], fmt: (v) => kkr(v) });
+  const etk = mnd.map(d => MND[d.getMonth()].slice(0,3));
+  e1.innerHTML = linjeGraf({ etiketter: etk, a: vA.map(v => v || null), b: vB.map(v => v || null), fmt: (v) => Math.round(v).toLocaleString("nb-NO"), delvisSiste: delvis });
+  // Omsetning per gjest per måned (omsetning fra Fiken / gjester)
+  try {
+    const salgM = await rpc("fiken_maneder", { fra: iso(new Date(start.getFullYear()-1, start.getMonth(), 1)) });
+    const oms = (k) => salgM.filter(r => String(r.maned).slice(0,7) === k && r.gruppe === "salg").reduce((t,r) => t + Number(r.belop_kr||0), 0);
+    const fjAlle = perMnd(fj);
+    const sA = mnd.map(d => { const k = ym(d), g = mA[k]; return g ? oms(k) / g : null; });
+    const sB = mnd.map(d => { const k = ym(new Date(d.getFullYear()-1, d.getMonth(), 1)), g = fjAlle[k]; return g ? oms(k) / g : null; });
+    const e4 = $("gjSnittGraf");
+    e4.innerHTML = linjeGraf({ etiketter: etk, a: sA, b: sB, fmt: (v) => Math.round(v).toLocaleString("nb-NO") + " kr", delvisSiste: delvis });
+    koblInfo(e4, (i) => `${MND[mnd[i].getMonth()]} ${mnd[i].getFullYear()}: <b>${sA[i] ? kr(sA[i]) : "–"}</b> per gjest · året før ${sB[i] ? kr(sB[i]) : "–"}`);
+  } catch { $("gjSnittGraf").innerHTML = ""; }
+
   {
     const s3 = vA.slice(-3).reduce((a,b) => a+b, 0), f3 = vB.slice(-3).reduce((a,b) => a+b, 0);
     const s9 = vA.slice(0, 9).reduce((a,b) => a+b, 0), f9 = vB.slice(0, 9).reduce((a,b) => a+b, 0);
@@ -1405,7 +1455,7 @@ async function tegnGjesteGrafer(fra, til, A, u, to){
       if (bel) bel.querySelector("ul").appendChild(li);
     }
   }
-  koblInfo(e1, (i) => `${MND[mnd[i].getMonth()]} ${mnd[i].getFullYear()}: <b>${vA[i].toLocaleString("nb-NO")}</b> gjester · året før ${vB[i].toLocaleString("nb-NO")}${vB[i] ? ` (${vA[i]>=vB[i]?"+":"−"}${pct(Math.abs(vA[i]/vB[i]-1))})` : ""}`);
+  koblInfo(e1, (i) => `${MND[mnd[i].getMonth()]} ${mnd[i].getFullYear()}${delvis && i === 11 ? ` (t.o.m. ${til.getDate()}.)` : ""}: <b>${vA[i].toLocaleString("nb-NO")}</b> gjester · året før ${vB[i].toLocaleString("nb-NO")}${vB[i] ? ` (${vA[i]>=vB[i]?"+":"−"}${pct(Math.abs(vA[i]/vB[i]-1))})` : ""}`);
 
   // 2) Ankomst per halvtime i valgt periode
   const rader = await hentGpRader(fra, til);
