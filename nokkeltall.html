@@ -67,6 +67,26 @@
   .seg button.on{background:var(--ink);color:#fff}
   input[type=date]{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card);color:var(--ink)}
   .periode{font-size:13px;color:var(--ink2);margin:-6px 0 12px}
+
+  /* Rapport */
+  .rap h3{font-size:15px;margin:18px 0 6px}
+  .rap ul{margin:6px 0 4px 18px;padding:0}
+  .rap li{margin:3px 0;line-height:1.45}
+  .rap .kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0}
+  @media (min-width:720px){ .rap .kpi{grid-template-columns:repeat(4,1fr)} }
+  .rap .kpi div{border:.5px solid var(--line);border-radius:12px;padding:8px 10px}
+  .rap .kpi b{display:block;font-size:19px;margin-top:1px}
+  .rap .kpi span{font-size:12px;color:var(--ink2)}
+  .rap .tiltak li::marker{content:"→  "}
+  @media print{
+    body.skriv-rapport *{visibility:hidden}
+    body.skriv-rapport #rapportSek, body.skriv-rapport #rapportSek *{visibility:visible}
+    body.skriv-rapport #rapportSek{position:absolute;left:0;top:0;width:100%;border:none;box-shadow:none}
+    body.skriv-rapport #rapportSek .ikkeprint{display:none}
+    body.skriv-rapport .scroll{overflow:visible}
+    .rap h3{break-after:avoid}
+    .rap table{break-inside:avoid}
+  }
 </style>
 </head>
 <body>
@@ -112,12 +132,25 @@
 
   <nav class="faner" id="faner">
     <button data-fane="oversikt" class="on">Oversikt</button>
+    <button data-fane="rapport">Rapport</button>
     <button data-fane="varekost">Varekost</button>
     <button data-fane="adk">ADK</button>
     <button data-fane="budsjett">Budsjett</button>
     <button data-fane="priser">Priser</button>
     <button data-fane="verktoy">Verktøy</button>
   </nav>
+
+  <section id="rapportSek" class="rap">
+    <div class="bar ikkeprint" style="margin:0 0 6px">
+      <h2 style="margin:0;flex:1">Rapport</h2>
+      <select id="rapType" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card)">
+        <option value="mnd">Måned</option><option value="kv">Kvartal</option>
+      </select>
+      <select id="rapPeriode" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card)"></select>
+      <button id="rapSkriv">Skriv ut / PDF</button>
+    </div>
+    <div id="rapInnhold"><div class="note">Velg periode.</div></div>
+  </section>
 
   <section>
     <h2 id="dagTittel">Omsetning per dag</h2>
@@ -423,6 +456,7 @@ async function tegn(){
   await tegnLager();
   await tegnBudsjett();
   if (aktivFane === "priser" || kalkVarer !== null) await tegnPriser();
+  if (aktivFane === "rapport") await tegnRapport();
 }
 const tile = (l,v,s) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`;
 
@@ -1181,9 +1215,204 @@ async function tegnBudsjettMotFaktisk(){
   $("bmfTab").innerHTML = html;
 }
 
+
+// ---- Rapport (måned / kvartal) ----
+const KV = ["1. kvartal","2. kvartal","3. kvartal","4. kvartal"];
+function rapValg(){
+  const t = idag(), type = $("rapType").value, ut = [];
+  if (type === "mnd"){
+    for (let i = 0; i < 18; i++){
+      const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
+      const ferdig = i > 0;
+      ut.push({ v: iso(d), tekst: `${MND[d.getMonth()]} ${d.getFullYear()}${ferdig ? "" : " (hittil)"}`, fra: d, til: new Date(d.getFullYear(), d.getMonth()+1, 0) });
+    }
+  } else {
+    const q0 = Math.floor(t.getMonth()/3);
+    for (let i = 0; i < 8; i++){
+      const d = new Date(t.getFullYear(), (q0 - i) * 3, 1);
+      const q = Math.floor(d.getMonth()/3);
+      ut.push({ v: iso(d), tekst: `${KV[q]} ${d.getFullYear()}${i === 0 ? " (hittil)" : ""}`, fra: d, til: new Date(d.getFullYear(), d.getMonth()+3, 0) });
+    }
+  }
+  return ut;
+}
+function rapFyllValg(){
+  const valg = rapValg();
+  const før = $("rapPeriode").value;
+  $("rapPeriode").innerHTML = valg.map(x => `<option value="${x.v}">${x.tekst}</option>`).join("");
+  // Standard: siste hele periode
+  $("rapPeriode").value = valg.some(x => x.v === før) ? før : valg[1].v;
+}
+$("rapType").onchange = () => { rapFyllValg(); tegnRapport(); };
+$("rapPeriode").onchange = () => tegnRapport();
+$("rapSkriv").onclick = () => { document.body.classList.add("skriv-rapport"); setTimeout(() => { window.print(); document.body.classList.remove("skriv-rapport"); }, 50); };
+
+async function tegnRapport(){
+  const el = $("rapInnhold");
+  if (!$("rapPeriode").options.length) rapFyllValg();
+  const valg = rapValg().find(x => x.v === $("rapPeriode").value);
+  if (!valg) return;
+  el.innerHTML = `<div class="note">Henter tall …</div>`;
+  const erKv = $("rapType").value === "kv";
+  let { fra, til } = valg;
+  const siste = sisteDataDag();
+  const delvis = til > siste;
+  if (delvis) til = siste < fra ? fra : siste;
+  const fj = { fra: ettAarFor(fra), til: ettAarFor(til) };
+  const lengdeMnd = erKv ? 3 : 1;
+  const fp = { fra: new Date(fra.getFullYear(), fra.getMonth() - lengdeMnd, 1) };
+  fp.til = new Date(fra.getFullYear(), fra.getMonth(), 0);
+  const ltmFra = new Date(til.getFullYear(), til.getMonth() - 11, 1);
+
+  let na, fjor, forr, adkA, adkB, levA, levB, mnd, lager;
+  try {
+    [na, fjor, forr, adkA, adkB, levA, levB, mnd] = await Promise.all([
+      rpc("fiken_periode", { fra: iso(fra), til: iso(til) }),
+      rpc("fiken_periode", { fra: iso(fj.fra), til: iso(fj.til) }),
+      rpc("fiken_periode", { fra: iso(fp.fra), til: iso(fp.til) }),
+      rpc("fiken_adk", { fra: iso(fra), til: iso(til) }),
+      rpc("fiken_adk", { fra: iso(fj.fra), til: iso(fj.til) }),
+      rpc("fiken_leverandorer", { fra: iso(fra), til: iso(til), kat: null }),
+      rpc("fiken_leverandorer", { fra: iso(fj.fra), til: iso(fj.til), kat: null }),
+      rpc("fiken_maneder", { fra: iso(new Date(ltmFra.getFullYear()-1, ltmFra.getMonth(), 1)) }),
+    ]);
+  } catch(e){ el.innerHTML = `<div class="note">Kunne ikke hente tallene: ${e.message}</div>`; return; }
+  try { const r = await sb.from("fiken_lagerendring").select("dato").order("dato", { ascending:false }).limit(1); lager = r.data?.[0]?.dato || null; } catch {}
+  let apA = null, apB = null;
+  try { const [mA, mB] = await Promise.all([dagSalg(fra, til), dagSalg(fj.fra, fj.til)]); apA = apne(mA, fra, til); apB = apne(mB, fj.fra, fj.til); } catch {}
+  const bud = await budsjettFor(fra, til);
+
+  // Resultatlinjer
+  const linjer = (r) => {
+    const o = sumG(r,"salg"), v = sumG(r,"varekost"), l = sumG(r,"lonn"), a = sumG(r,"annet") - sumG(r,"annet","Tips"), f = sumG(r,"finans");
+    return { o, v, l, a, d: o - v - l - a, f, e: o - v - l - a - f };
+  };
+  const A = linjer(na), F = linjer(fjor), P = linjer(forr);
+  const B = bud ? { o: bud.salg, v: bud.varekost, l: bud.lonn, a: bud.adk, d: bud.salg - bud.varekost - bud.lonn - bud.adk } : null;
+  const andel = (x, o) => o ? x / o : null;
+  const sgn = (x) => (x >= 0 ? "+" : "−");
+  const endrPst = (a, b) => b ? (a - b) / Math.abs(b) : null;
+  const farge = (godt) => godt ? "up" : "down";
+  const ppTxt = (x) => `${sgn(x)}${(Math.abs(x)*100).toLocaleString("nb-NO",{maximumFractionDigits:1})} pp`;
+
+  const navn = erKv ? `${KV[Math.floor(fra.getMonth()/3)]} ${fra.getFullYear()}` : `${MND[fra.getMonth()]} ${fra.getFullYear()}`;
+  const forrNavn = erKv ? "forrige kvartal" : "forrige måned";
+  let h = `<h2 style="margin:4px 0 2px">${erKv ? "Kvartalsrapport" : "Månedsrapport"} – ${navn}</h2>
+    <div class="note" style="margin:0 0 6px">Fager Bistro · Norabakken AS · ${fmtDato(fra)} – ${fmtDato(til)}${delvis ? " (perioden er ikke ferdig)" : ""} · sammenlignet med ${fmtDato(fj.fra)} – ${fmtDato(fj.til)} · laget ${fmtDato(new Date())}</div>`;
+
+  // Nøkkeltall
+  const kpi = (lbl, verdi, under) => `<div><span>${lbl}</span><b>${verdi}</b><span>${under}</span></div>`;
+  const eO = endrPst(A.o, F.o);
+  h += `<div class="kpi">
+    ${kpi("Omsetning", kkr(A.o) + " kr", eO == null ? "" : `<span class="${farge(eO>=0)}">${sgn(eO)}${pct(Math.abs(eO))}</span> mot i fjor`)}
+    ${kpi("Driftsresultat", kkr(A.d) + " kr", `${pct(andel(A.d,A.o))} margin · i fjor ${pct(andel(F.d,F.o))}`)}
+    ${kpi("Prime cost", pct(andel(A.v + A.l, A.o)), `i fjor ${pct(andel(F.v + F.l, F.o))}`)}
+    ${kpi("Per åpningsdag", apA?.perDag ? kkr(apA.perDag) + " kr" : "–", apA ? `${apA.dager} dager${apB ? ` · i fjor ${apB.dager}` : ""}` : "")}
+  </div>`;
+
+  // Sammendrag (regelbasert)
+  const sum = [];
+  if (eO != null) sum.push(`Omsetningen ble <b>${kr(A.o)}</b>, ${eO >= 0 ? "opp" : "ned"} ${pct(Math.abs(eO))} fra samme periode i fjor (${kr(F.o)})` + (B?.o ? `, og ${A.o >= B.o ? "over" : "under"} budsjett med ${kr(Math.abs(A.o - B.o))} (${pct(Math.abs(endrPst(A.o,B.o)))})` : "") + ".");
+  if (apA?.perDag && apB?.perDag) {
+    const ed = apA.perDag / apB.perDag - 1, edg = apA.dager - apB.dager;
+    sum.push(`Snitt per åpningsdag var ${kr(apA.perDag)} (${sgn(ed)}${pct(Math.abs(ed))})` + (edg ? ` med ${Math.abs(edg)} ${edg > 0 ? "flere" : "færre"} åpningsdager enn i fjor` : " med like mange åpningsdager som i fjor") + ".");
+  }
+  sum.push(`Driftsresultatet ble <b>${kr(A.d)}</b> (${pct(andel(A.d,A.o))} av omsetningen) mot ${kr(F.d)} i fjor` + (B ? ` og budsjett ${kr(B.d)}` : "") + ".");
+  // Største driver i prosentpoeng
+  const drivere = [["Varekost", andel(A.v,A.o), andel(F.v,F.o)], ["Lønn", andel(A.l,A.o), andel(F.l,F.o)], ["ADK", andel(A.a,A.o), andel(F.a,F.o)]]
+    .filter(x => x[1] != null && x[2] != null).map(x => ({ n: x[0], d: x[1] - x[2] })).sort((a,b) => Math.abs(b.d) - Math.abs(a.d));
+  if (drivere[0] && Math.abs(drivere[0].d) >= 0.005)
+    sum.push(`Største endring i kostnadsstrukturen: <b>${drivere[0].n.toLowerCase()}</b> ${drivere[0].d > 0 ? "økte" : "falt"} med ${ppTxt(drivere[0].d)} av omsetningen` + (drivere[1] && Math.abs(drivere[1].d) >= 0.005 ? `, fulgt av ${drivere[1].n.toLowerCase()} (${ppTxt(drivere[1].d)})` : "") + ".");
+  const eP = endrPst(A.o, P.o);
+  if (eP != null && !delvis) sum.push(`Mot ${forrNavn} er omsetningen ${eP >= 0 ? "opp" : "ned"} ${pct(Math.abs(eP))}, og driftsmarginen gikk fra ${pct(andel(P.d,P.o))} til ${pct(andel(A.d,A.o))}.`);
+  h += `<h3>Sammendrag</h3><ul>${sum.map(x => `<li>${x}</li>`).join("")}</ul>`;
+
+  // Resultatoversikt
+  const rad = (lbl, a, f, b, kost, fet) => {
+    const e = endrPst(a, f), av = b != null ? a - b : null;
+    const godE = e == null ? null : (kost ? e <= 0 : e >= 0), godB = av == null ? null : (kost ? av <= 0 : av >= 0);
+    const t = (x) => fet ? `<b>${x}</b>` : x;
+    return `<tr><td>${t(lbl)}</td><td>${t(kr(a))}</td><td>${pct(andel(a, A.o))}</td><td>${kr(f)}</td><td>${pct(andel(f, F.o))}</td><td>${e == null ? "–" : `<span class="${farge(godE)}">${sgn(e)}${pct(Math.abs(e))}</span>`}</td><td>${b != null ? kr(b) : "–"}</td><td>${av == null ? "–" : `<span class="${farge(godB)}">${sgn(av)}${kr(Math.abs(av))}</span>`}</td></tr>`;
+  };
+  h += `<h3>Resultat</h3><div class="scroll"><table>
+    <tr><th>Linje</th><th>${erKv ? "Kvartal" : "Måned"}</th><th>%</th><th>I fjor</th><th>%</th><th>Endring</th><th>Budsjett</th><th>Avvik</th></tr>
+    ${rad("Omsetning", A.o, F.o, B?.o, false, true)}
+    ${rad("Varekost", A.v, F.v, B?.v, true)}
+    ${rad("Lønn (uten tips)", A.l, F.l, B?.l, true)}
+    ${rad("Andre driftskostnader", A.a, F.a, B?.a, true)}
+    ${rad("Driftsresultat", A.d, F.d, B?.d, false, true)}
+    ${rad("Finansposter", A.f, F.f, null, true)}
+    ${rad("Resultat etter finans", A.e, F.e, null, false, true)}
+  </table></div>`;
+
+  // Omsetning per kategori + varekost per kategori
+  const katS = [...new Set(na.filter(r => r.gruppe === "salg").map(r => r.kategori))].map(k => ({ k, o: sumG(na,"salg",k), oF: sumG(fjor,"salg",k), v: sumG(na,"varekost",k), vF: sumG(fjor,"varekost",k) }))
+    .filter(x => Math.abs(x.o) >= 1).sort((a,b) => b.o - a.o);
+  h += `<h3>Omsetning og varekost per kategori</h3><div class="scroll"><table>
+    <tr><th>Kategori</th><th>Omsetning</th><th>Andel</th><th>Mot i fjor</th><th>Varekost %</th><th>I fjor</th></tr>
+    ${katS.map(x => { const e = endrPst(x.o, x.oF), vp = x.v && x.o ? x.v/x.o : null, vpF = x.vF && x.oF ? x.vF/x.oF : null;
+      return `<tr><td>${x.k}</td><td>${kr(x.o)}</td><td>${pct(andel(x.o, A.o))}</td><td>${e == null ? "–" : `<span class="${farge(e>=0)}">${sgn(e)}${pct(Math.abs(e))}</span>`}</td><td>${vp == null ? "–" : vpF == null ? pct(vp) : `<span class="${farge(vp<=vpF)}">${pct(vp)}</span>`}</td><td>${pct(vpF)}</td></tr>`; }).join("")}
+  </table></div>`;
+
+  // Leverandører: største endringer
+  const lev = (rader) => { const m = {}; rader.forEach(r => m[r.leverandor] = (m[r.leverandor]||0) + Number(r.belop_kr||0)); return m; };
+  const la = lev(levA), lb = lev(levB);
+  const levEndr = [...new Set([...Object.keys(la), ...Object.keys(lb)])].map(n => ({ n, a: la[n]||0, b: lb[n]||0, d: (la[n]||0) - (lb[n]||0) }))
+    .sort((x,y) => y.a - x.a);
+  const topp = levEndr.slice(0, 6);
+  if (topp.length) h += `<h3>Største leverandører</h3><div class="scroll"><table>
+    <tr><th>Leverandør</th><th>Innkjøp</th><th>I fjor</th><th>Endring</th></tr>
+    ${topp.map(x => `<tr><td>${x.n}</td><td>${kr(x.a)}</td><td>${x.b ? kr(x.b) : "–"}</td><td>${x.b ? `${sgn(x.d)}${kr(Math.abs(x.d))}` : "ny"}</td></tr>`).join("")}
+  </table></div>`;
+
+  // ADK: største avvik mot i fjor
+  const adk = {};
+  adkA.forEach(r => { (adk[r.konto] ??= { navn: r.navn, a:0, b:0 }).a += Number(r.belop_kr||0); });
+  adkB.forEach(r => { (adk[r.konto] ??= { navn: r.navn, a:0, b:0 }).b += Number(r.belop_kr||0); });
+  const adkEndr = Object.entries(adk).map(([k,x]) => ({ k, ...x, d: x.a - x.b })).filter(x => Math.abs(x.d) >= 1000).sort((a,b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 6);
+  if (adkEndr.length) h += `<h3>Andre driftskostnader – største endringer</h3><div class="scroll"><table>
+    <tr><th>Konto</th><th>${erKv ? "Kvartal" : "Måned"}</th><th>I fjor</th><th>Endring</th></tr>
+    ${adkEndr.map(x => `<tr><td>${x.k} ${x.navn||""}</td><td>${kr(x.a)}</td><td>${kr(x.b)}</td><td><span class="${farge(x.d<=0)}">${sgn(x.d)}${kr(Math.abs(x.d))}</span></td></tr>`).join("")}
+  </table></div>`;
+
+  // Trend: siste 12 måneder (LTM) mot de 12 før
+  const ym = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
+  const mSum = (fraD, antall, g, utenTips) => { let s = 0; for (let i = 0; i < antall; i++){ const k = ym(new Date(fraD.getFullYear(), fraD.getMonth()+i, 1)); s += mnd.filter(r => String(r.maned).slice(0,7) === k && r.gruppe === g && (!utenTips || r.kategori !== "Tips")).reduce((t,r) => t + Number(r.belop_kr||0), 0); } return s; };
+  const ltm = (fraD) => { const o = mSum(fraD,12,"salg"), v = mSum(fraD,12,"varekost"), l = mSum(fraD,12,"lonn"), a = mSum(fraD,12,"annet",true); return { o, d: o - v - l - a, v, l }; };
+  const L1 = ltm(ltmFra), L0 = ltm(new Date(ltmFra.getFullYear()-1, ltmFra.getMonth(), 1));
+  if (L1.o){
+    h += `<h3>Trend – siste 12 måneder</h3><ul>
+      <li>Omsetning siste 12 måneder: <b>${kr(L1.o)}</b>${L0.o ? ` (${sgn(L1.o-L0.o)}${pct(Math.abs(L1.o/L0.o-1))} mot de 12 månedene før)` : ""}.</li>
+      <li>Driftsresultat siste 12 måneder: <b>${kr(L1.d)}</b>, ${pct(andel(L1.d, L1.o))} margin${L0.o ? ` (før: ${pct(andel(L0.d, L0.o))})` : ""}.</li>
+      <li>Varekost ${pct(andel(L1.v, L1.o))} og lønn ${pct(andel(L1.l, L1.o))} av omsetningen over 12 måneder – mindre påvirket av enkeltmåneder og fakturatidspunkt.</li>
+    </ul>`;
+  }
+
+  // Observasjoner og tiltak (regelbasert)
+  const tiltak = [];
+  if (B?.o && A.o){
+    const dv = andel(A.v,A.o) - B.v/B.o, dl = andel(A.l,A.o) - B.l/B.o, da = andel(A.a,A.o) - B.a/B.o;
+    if (dv > 0.01) tiltak.push(`Varekost er ${ppTxt(dv)} over budsjett (≈ ${kr(dv*A.o)}). Gå gjennom prisendringer under <i>Priser</i> og menyprisene i Kjøkkenprosent.`);
+    if (dl > 0.01) tiltak.push(`Lønn er ${ppTxt(dl)} over budsjett (≈ ${kr(dl*A.o)}). Sjekk vaktplan mot omsetning per dag – særlig rolige ukedager.`);
+    if (da > 0.01) tiltak.push(`Andre driftskostnader er ${ppTxt(da)} over budsjett (≈ ${kr(da*A.o)}). Se kontoene med størst økning over.`);
+    if (A.o < B.o * 0.95) tiltak.push(`Omsetningen er ${pct(1 - A.o/B.o)} under budsjett. Vurder tiltak for rolige dager eller juster budsjettet.`);
+  }
+  if (eO != null && eO < -0.03) tiltak.push(`Omsetningen er lavere enn i fjor. Sammenlign åpningsdager og snitt per dag for å se om det skyldes færre dager eller lavere salg per dag.`);
+  const store = adkEndr.filter(x => x.d > 0 && x.b && x.d / Math.abs(x.b) > 0.25 && x.d >= 5000);
+  if (store.length) tiltak.push(`Kraftig økning på ${store.map(x => `${x.k} ${x.navn||""} (${sgn(x.d)}${kr(Math.abs(x.d))})`).join(", ")}. Sjekk om det er periodisering, engangskostnad eller varig økning.`);
+  if (!lager || parse(String(lager).slice(0,10)) < new Date(til.getFullYear(), til.getMonth() - 2, 1))
+    tiltak.push(`Ingen lagerendring er registrert de siste tre månedene. Uten varetelling kan varekosten være for høy eller lav – registrer lagerendring under <i>Verktøy</i>.`);
+  if (delvis) tiltak.push(`Perioden er ikke ferdig, og de siste dagene kan mangle i Fiken. Tallene er foreløpige.`);
+  if (!B) tiltak.push(`Det finnes ikke budsjett for perioden – legg det inn under <i>Budsjett</i> for avviksanalyse.`);
+  h += `<h3>Observasjoner og tiltak</h3>` + (tiltak.length ? `<ul class="tiltak">${tiltak.map(x => `<li>${x}</li>`).join("")}</ul>` : `<div class="note">Ingen vesentlige avvik å følge opp.</div>`);
+  h += `<div class="note" style="margin-top:14px">Grunnlag: Fiken (konto 3000–8799). Omsetning er uten tips (3900), lønn er uten utbetalt tips. Lagerendringer registrert i portalen er med i varekost. Bilag datert etter perioden er ikke med.</div>`;
+  el.innerHTML = h;
+}
+
 // ---- Faner ----
 const FANE_FOR = [
   [/^Omsetning per|^Siste 13/, "oversikt"],
+  [/^Rapport|^Månedsrapport|^Kvartalsrapport/, "rapport"],
   [/^Per kategori|^Innkjøp per|^Matkost|^Varekost per|^[A-ZÆØÅ][a-zæøå]+kost per måned/, "varekost"],
   [/^Andre driftskostnader/, "adk"],
   [/^Budsjett/, "budsjett"],
@@ -1203,7 +1432,7 @@ function visFane(f){
     sec.classList.toggle("skjult", sec.dataset.fane !== f);
   });
 }
-document.querySelectorAll("#faner button").forEach(b => b.onclick = () => { visFane(b.dataset.fane); if (b.dataset.fane === "priser" && kalkVarer === null) tegnPriser(); });
+document.querySelectorAll("#faner button").forEach(b => b.onclick = () => { visFane(b.dataset.fane); if (b.dataset.fane === "priser" && kalkVarer === null) tegnPriser(); if (b.dataset.fane === "rapport") tegnRapport(); });
 visFane(aktivFane);
 
 start();
