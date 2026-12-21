@@ -1289,7 +1289,7 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
   const rad = (lbl, x, y, fmt, høyBra = true) => `<tr><td>${lbl}</td><td>${fmt(x)}</td><td>${y ? fmt(y) : "–"}</td><td>${e(x, y, høyBra)}</td></tr>`;
   let h = `<div class="note" style="margin:0 0 6px">Periode: ${fmtDato(fra)} – ${fmtDato(til)} · i fjor: ${fmtDato(fraF)} – ${fmtDato(tilF)}. Bytt periode øverst på siden.</div><div class="scroll"><table><tr><th></th><th>Periode</th><th>I fjor</th><th>Endring</th></tr>`;
   h += rad("Gjester", A.tot, B.tot, (v) => Math.round(v).toLocaleString("nb-NO"));
-  h += rad("Kvelder med gjester", A.dager, B.dager, (v) => String(v));
+  h += rad("Åpne kvelder", A.dager, B.dager, (v) => String(v));
   h += rad("Gjester per kveld", A.tot / A.dager, B.dager ? B.tot / B.dager : null, n1);
   h += rad("Omsetning per gjest", oms / A.tot, B.tot ? omsF / B.tot : null, kr);
   if (to){
@@ -1325,8 +1325,8 @@ async function tegnGjester(fra, til, fraF, tilF, oms, omsF){
     <h3 style="font-size:14px;margin:14px 0 6px">Omsetning per gjest per måned</h3><div id="gjSnittGraf"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">Når kommer gjestene?</h3><div id="gjTidGraf"></div>
     <h3 style="font-size:14px;margin:14px 0 6px">Gjester per kveld, per ukedag (snitt i perioden)</h3><div id="gjUkeGraf"></div>`;
-  h += `<h3 style="font-size:14px;margin:14px 0 2px">Per ukedag</h3><div class="note" style="margin:0 0 6px">Snitt for alle kvelder i perioden ${fmtDato(fra)} – ${fmtDato(til)}. «Kvelder» er hvor mange av den ukedagen dere hadde åpent.</div><div class="scroll"><table>
-    <tr><th>Ukedag</th><th>Kvelder</th>${to ? "<th>1. service</th><th>2. service</th>" : ""}<th>Gjester/kveld</th><th>Belegg</th><th>Oms./gjest</th></tr>${ukeRader}</table></div>
+  h += `<h3 style="font-size:14px;margin:14px 0 2px">Per ukedag</h3><div class="note" style="margin:0 0 6px">Snitt for alle kvelder i perioden ${fmtDato(fra)} – ${fmtDato(til)}. «Åpne kvelder» er hvor mange av den ukedagen dere hadde gjester.</div><div class="scroll"><table>
+    <tr><th>Ukedag</th><th>Åpne kvelder</th>${to ? "<th>1. service</th><th>2. service</th>" : ""}<th>Gjester/kveld</th><th>Belegg</th><th>Oms./gjest</th></tr>${ukeRader}</table></div>
     <div class="note">Gjester fra GastroPlanner (reservasjoner og walk-ins). Omsetning per gjest er omsetning eks. mva fra Fiken delt på gjester.${to ? ` Belegg per ukedag er gjester per kveld delt på ${PLASSER * 2} plasser (to servicer).` : ""}</div>`;
   el.innerHTML = h;
   const bel = $("gjBetraktning");
