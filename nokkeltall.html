@@ -96,6 +96,9 @@
   .hjelp p{margin:0 0 6px} .hjelp p:last-child{margin:0}
   .hjelp ul{margin:4px 0 6px 18px;padding:0}
   @media print{ .hjelpBtn,.hjelp{display:none!important} }
+
+  /* Første kolonne står fast når brede tabeller scrolles sidelengs (mobil) */
+  .scroll table tr > :first-child{position:sticky;left:0;background:var(--card);z-index:1}
 </style>
 </head>
 <body>
@@ -142,6 +145,7 @@
 
   <nav class="faner" id="faner">
     <button data-fane="oversikt" class="on">Oversikt</button>
+    <button data-fane="gjester">Gjester</button>
     <button data-fane="rapport">Rapport</button>
     <button data-fane="varekost">Varekost</button>
     <button data-fane="adk">ADK</button>
@@ -247,16 +251,6 @@
   </section>
 
   <section>
-    <h2>Kapasitet og vekst</h2>
-    <div class="bar" style="margin:0 0 8px;flex-wrap:wrap;gap:8px">
-      <label class="note" style="margin:0">Seter <input type="number" id="kapSeter" value="47" min="1" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
-      <label class="note" style="margin:0">Fyllingsgrad % <input type="number" id="kapFyll" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
-      <label class="note" style="margin:0">Vekstmål omsetning 2027 % <input type="number" id="kapVekst" value="10" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
-    </div>
-    <div id="kapInnhold"><div class="note">Henter tall …</div></div>
-  </section>
-
-  <section>
     <h2>Budsjett mot faktisk</h2>
     <div class="scroll"><table id="bmfTab"></table></div>
     <div class="note">Inneværende måned sammenlignes med budsjettet fordelt på dagene som har gått. Lønn er uten tips, ADK er konto 6000–7999.</div>
@@ -282,8 +276,18 @@
   </section>
 
   <section>
+    <h2>Kapasitet og vekst</h2>
+    <div class="bar" style="margin:0 0 8px;flex-wrap:wrap;gap:8px">
+      <label class="note" style="margin:0">Seter <input type="number" id="kapSeter" value="47" min="1" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
+      <label class="note" style="margin:0">Fyllingsgrad % <input type="number" id="kapFyll" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
+      <label class="note" style="margin:0">Vekstmål omsetning 2027 % <input type="number" id="kapVekst" value="10" step="1" style="font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:70px"></label>
+    </div>
+    <div id="kapInnhold"><div class="note">Henter tall …</div></div>
+  </section>
+
+  <section>
     <h2>Gjester fra GastroPlanner</h2>
-    <div class="note" style="margin-top:0">Last opp bookinglisten som PDF (GastroPlanner → bookingliste → skriv ut / del som PDF). Bare dato, klokkeslett og antall gjester leses – navn, e-post og telefon lagres aldri. Datoene i filen erstatter det som ligger der fra før.</div>
+    <div class="note" style="margin-top:0">Last opp bookinglisten som PDF – kun bekreftede bookinger (trykk «?» for fremgangsmåte).</div>
     <div class="bar" style="margin:10px 0 0"><input type="file" id="gpFil" accept="application/pdf,.pdf"><span class="status" id="gpStatus"></span></div>
   </section>
 
@@ -353,6 +357,7 @@ function apne(m, fra, til){
   }
   return { sum, dager, perDag: dager ? sum / dager : null };
 }
+const ukedagKort = (d) => d.toLocaleDateString("nb-NO",{weekday:"short"}).replace(".","");
 const kortDag = (d) => d.toLocaleDateString("nb-NO",{weekday:"short"}).replace(".","") + " " + d.getDate() + ".";
 function sisteDataDag(){ const t = idag(); return dataTil && dataTil < t ? dataTil : t; }
 async function hentDataTil(){
@@ -433,7 +438,8 @@ async function tegn(){
 
   const { fra, til } = periode;
   const fj = fjorFor(fra, til), fraF = fj.fra, tilF = fj.til;
-  $("periodeTekst").textContent = `${fmtDato(fra)} – ${fmtDato(til)} · sammenlignet med ${fj.ukedag ? kortDag(fraF) + " " : ""}${fmtDato(fraF)} – ${fj.ukedag ? kortDag(tilF) + " " : ""}${fmtDato(tilF)}${fj.ukedag ? " (samme ukedager)" : ""}`
+  $("periodeTekst").textContent = `${fmtDato(fra)} – ${fmtDato(til)} · sammenlignet med ${fj.ukedag ? ukedagKort(fraF) + " " : ""}${fmtDato(fraF)} – ${fj.ukedag ? ukedagKort(tilF) + " " : ""}${fmtDato(tilF)}${fj.ukedag ? " (samme ukedager)" : ""}`
+    + " · Alle beløp eks. mva."
     + (periode.avkortet ? " · Perioden går frem i tid, så tallene gjelder til og med i dag." : "")
     + (dataTil && til.getTime() === dataTil.getTime() && dataTil < idag() ? ` · Siste dag med omsetning i Fiken: ${fmtDato(dataTil)}` : "");
 
@@ -475,13 +481,13 @@ async function tegn(){
   const pp = (a, b) => (a == null || b == null) ? "" : ` · i fjor ${pct(b)}`;
   $("tiles").innerHTML = [
     tile("Omsetning", kr(oms),
-      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + apLinje + gjLinje + bLinje(oms, bud?.salg, false) + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}${oms ? ` · ${pct(tipsPeriode/(oms*1.25))} av brutto` : ""}` : "")),
+      endr == null ? "Ingen tall i fjor" : `<span class="${endr>=0?"up":"down"}">${endr>=0?"▲":"▼"} ${pct(Math.abs(endr))}</span> mot i fjor (${kkr(omsF)})` + bLinje(oms, bud?.salg, false) + apLinje + gjLinje + (tipsPass && tipsPeriode ? `<br>Tips holdt utenfor: ${kr(tipsPeriode)}${oms ? ` · ${pct(tipsPeriode/(oms*1.25))} av brutto` : ""}` : "")),
     tile("Varekost", pct(oms ? vk/oms : null), kr(vk) + pp(oms, omsF ? vkF/omsF : null) + bPst(vk, bud?.varekost)),
     tile("Lønnskost", pct(oms ? lonn/oms : null), kr(lonn) + pp(oms, omsF ? lonnF/omsF : null) + bPst(lonn, bud?.lonn)),
     tile("Prime cost", pct(oms ? (vk+lonn)/oms : null), "Varekost + lønn" + pp(oms, omsF ? (vkF+lonnF)/omsF : null)),
     tile("ADK", pct(oms ? adk/oms : null), kr(adk) + pp(oms, omsF ? adkF/omsF : null) + bPst(adk, bud?.adk)),
     tile("Driftsresultat", kr(res), pct(oms ? res/oms : null) + " av omsetning" + pp(oms, omsF ? resF/omsF : null)
-      + `<br>Etter finans: <b>${kr(res - fin)}</b> · finansposter ${kr(-fin)} · i fjor ${kr(resF - finF)}`
+      + `<br>Etter finans: <b>${kr(res - fin)}</b> · netto finanskostnader ${kr(fin)} · i fjor ${kr(resF - finF)}`
       + (bud ? `<br>Budsjett ${kr(bRes)} · <span class="${res>=bRes?"up":"down"}">${res>=bRes?"+":"−"}${kr(Math.abs(res-bRes))}</span>` : "")),
   ].join("");
 
@@ -1231,7 +1237,7 @@ $("bdLagre").onclick = async () => {
 };
 
 async function tegnBudsjettMotFaktisk(){
-  const y = bdAarValgt, t = idag();
+  const y = bdAarValgt, t = sisteDataDag();
   const harBud = budsjett.some(r => r.aar === y);
   if (!harBud){ $("bmfTab").innerHTML = `<tr><td class="note">Ingen budsjett for ${y} ennå. Legg det inn under.</td></tr>`; return; }
   let rader;
@@ -1528,6 +1534,7 @@ $("gpFil").onchange = async (e) => {
       if (r.error) throw new Error(r.error.message);
     }
     const sum = rader.reduce((t,r) => t + r.gjester, 0);
+    kapGrunn = null;
     st.textContent = `Ferdig: ${rader.length} bookinger, ${sum.toLocaleString("nb-NO")} gjester, ${fmtDato(parse(fra))} – ${fmtDato(parse(til))}.`;
     e.target.value = "";
     tegn();
@@ -1639,7 +1646,9 @@ async function tegnRapport(){
   const lengdeMnd = erAar ? 12 : erKv ? 3 : 1;
   const fp = { fra: new Date(fra.getFullYear(), fra.getMonth() - lengdeMnd, 1) };
   fp.til = new Date(fra.getFullYear(), fra.getMonth(), 0);
-  const ltmFra = new Date(til.getFullYear(), til.getMonth() - 11, 1);
+  // Trend 12 mnd: bare hele måneder (en ufullstendig siste måned ville gjort sammenligningen skjev)
+  const ltmSlutt = delvis ? new Date(til.getFullYear(), til.getMonth() - 1, 1) : new Date(til.getFullYear(), til.getMonth(), 1);
+  const ltmFra = new Date(ltmSlutt.getFullYear(), ltmSlutt.getMonth() - 11, 1);
 
   let na, fjor, forr, adkA, adkB, levA, levB, mnd, lager;
   try {
@@ -1726,7 +1735,7 @@ async function tegnRapport(){
     ${rad("Lønn (uten tips)", A.l, F.l, B?.l, true)}
     ${rad("Andre driftskostnader", A.a, F.a, B?.a, true)}
     ${rad("Driftsresultat", A.d, F.d, B?.d, false, true)}
-    ${rad("Finansposter", A.f, F.f, null, true)}
+    ${rad("Netto finanskostnader", A.f, F.f, null, true)}
     ${rad("Resultat etter finans", A.e, F.e, null, false, true)}
   </table></div>`;
 
@@ -1798,7 +1807,7 @@ async function tegnRapport(){
   const ltm = (fraD) => { const o = mSum(fraD,12,"salg"), v = mSum(fraD,12,"varekost"), l = mSum(fraD,12,"lonn"), a = mSum(fraD,12,"annet",true); return { o, d: o - v - l - a, v, l }; };
   const L1 = ltm(ltmFra), L0 = ltm(new Date(ltmFra.getFullYear()-1, ltmFra.getMonth(), 1));
   if (L1.o){
-    h += `<h3>Trend – siste 12 måneder</h3><ul>
+    h += `<h3>Trend – siste 12 hele måneder (${MND[ltmFra.getMonth()].slice(0,3)} ${ltmFra.getFullYear()} – ${MND[ltmSlutt.getMonth()].slice(0,3)} ${ltmSlutt.getFullYear()})</h3><ul>
       <li>Omsetning siste 12 måneder: <b>${kr(L1.o)}</b>${L0.o ? ` (${sgn(L1.o-L0.o)}${pct(Math.abs(L1.o/L0.o-1))} mot de 12 månedene før)` : ""}.</li>
       <li>Driftsresultat siste 12 måneder: <b>${kr(L1.d)}</b>, ${pct(andel(L1.d, L1.o))} margin${L0.o ? ` (før: ${pct(andel(L0.d, L0.o))})` : ""}.</li>
       <li>Varekost ${pct(andel(L1.v, L1.o))} og lønn ${pct(andel(L1.l, L1.o))} av omsetningen over 12 måneder – mindre påvirket av enkeltmåneder og fakturatidspunkt.</li>
@@ -1844,7 +1853,7 @@ const HJELP = [
     <li><b>Belegg</b>: gjester per kveld delt på ${33} plasser. Over 100 % betyr at noen bord brukes to ganger samme kveld.</li>
     <li><b>Omsetning per gjest</b>: omsetning eks. mva fra Fiken delt på antall gjester.</li></ul>
     <p>Last opp ny bookingliste under <b>Verktøy</b> for å oppdatere tallene.</p>`],
-  [/^Gjester fra GastroPlanner/, `<p>I GastroPlanner: åpne bookinglisten, velg periode og del/skriv ut som PDF. Last opp filen her.</p>
+  [/^Gjester fra GastroPlanner/, `<p>I GastroPlanner: åpne bookinglisten, velg periode, la bare <b>Confirmed</b> være huket av under Status (ikke Cancelled), trykk Search og del/skriv ut som PDF. Last opp filen her.</p>
     <p>Bare dato, klokkeslett og antall gjester leses – navn, e-post og telefon lagres aldri. Datoene i filen erstatter det som ligger der fra før, så du kan trygt laste opp samme periode på nytt.</p>`],
   [/^Per kategori/, `<p>Omsetning per salgskonto (mat, vin, øl …) med andel og endring mot i fjor. Varekost % per kategori forutsetter at innkjøpet er ført på tilsvarende varekostkonto i Fiken.</p>`],
   [/^Innkjøp per leverandør/, `<p>Innkjøp eks. mva per leverandør i perioden, mot samme periode i fjor. Velg kategori i nedtrekkslisten – den styrer også tabellen «per måned» under.</p>
@@ -1867,7 +1876,7 @@ const HJELP = [
     <li><b>Fyllingsgrad</b>: gjester per kveld delt på seter. Forhåndsutfylt med dagens nivå – endre for å teste.</li>
     <li><b>Vekstmål</b>: ønsket omsetningsvekst for 2027. Viser hvor mange flere gjester eller hvor mye høyere snitt per gjest som trengs.</li></ul>
     <p>Omsetning per gjest og åpne kvelder holdes som i dag. Ekstra omsetning gir resultat etter varekost, lønn og ca. 2 % gebyrer; husleie o.l. er uendret. Investering og ev. høyere husleie må trekkes fra selv.</p>`],
-  [/^Budsjett mot faktisk/, `<p>Omsetning og resultat per måned mot budsjettet for valgt år. Inneværende måned (*) sammenlignes med budsjettet fordelt på dagene som har gått.</p>`],
+  [/^Budsjett mot faktisk/, `<p>Omsetning og resultat per måned mot budsjettet for valgt år. Inneværende måned (*) sammenlignes med budsjettet fordelt på dagene frem til siste dag med omsetning i Fiken.</p>`],
   [/^Budsjett$/, `<p>Budsjett per måned for omsetning, varekost, lønn og ADK. Skriv tall direkte i feltene og trykk <b>Lagre budsjett</b>.</p>
     <p><b>Fyll ut</b> lager et forslag fra fjorårets faktiske tall:</p>
     <ul><li><b>Omsetningsvekst %</b>: hvor mye mer dere regner med å selge enn i fjor. Varekosten følger automatisk med samme varekost-% som i fjor.</li>
@@ -1912,7 +1921,8 @@ leggTilHjelp();
 
 // ---- Faner ----
 const FANE_FOR = [
-  [/^Omsetning per|^Siste 13|^Gjester per (service|kveld)/, "oversikt"],
+  [/^Omsetning per|^Siste 13/, "oversikt"],
+  [/^Gjester per (service|kveld)/, "gjester"],
   [/^Rapport|^Månedsrapport|^Kvartalsrapport/, "rapport"],
   [/^Per kategori|^Innkjøp per|^Matkost|^Varekost per|^[A-ZÆØÅ][a-zæøå]+kost per måned/, "varekost"],
   [/^Andre driftskostnader/, "adk"],
