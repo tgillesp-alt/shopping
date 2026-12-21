@@ -87,6 +87,15 @@
     .rap h3{break-after:avoid}
     .rap table{break-inside:avoid}
   }
+
+  /* Hjelp («?») */
+  .hjelpBtn{width:24px;height:24px;min-width:24px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink2);font:600 13px/22px system-ui,sans-serif;cursor:pointer;vertical-align:middle}
+  .hjelpBtn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  h2.medHjelp{display:inline-block;margin-right:8px;vertical-align:middle}
+  .hjelp{background:#f3f1ec;border:.5px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0 10px;font-size:13.5px;line-height:1.5;color:var(--ink)}
+  .hjelp p{margin:0 0 6px} .hjelp p:last-child{margin:0}
+  .hjelp ul{margin:4px 0 6px 18px;padding:0}
+  @media print{ .hjelpBtn,.hjelp{display:none!important} }
 </style>
 </head>
 <body>
@@ -127,6 +136,7 @@
     <button class="primary" id="visBtn">Vis</button>
   </div>
   <div class="periode" id="periodeTekst"></div>
+  <div id="flisHjelp" style="margin:-2px 0 6px"></div>
 
   <div class="tiles" id="tiles"></div>
 
@@ -248,9 +258,8 @@
       <span style="flex:1"></span>
       <button class="primary" id="bdLagre">Lagre budsjett</button>
     </div>
-    <div class="note" style="margin:0 0 8px">Omsetningsvekst: hvor mye mer dere regner med å selge enn i fjor. Varekost følger omsetningen automatisk. Prisøkning lønn og ADK: forventet økning i lønnsnivå, husleie, strøm o.l. – typisk lønnsoppgjør/KPI, ca. 3–5 %. Bruk 0 hvis kostnadene skal stå som i fjor.</div>
     <div class="scroll"><table id="bdTab"></table></div>
-    <div class="note" id="bdStatus">Beløp i kroner eks. mva. «Fyll ut» bruker fjorårets faktiske tall per måned og legger på veksten for alle linjene. Juster deretter enkeltmåneder og trykk Lagre.</div>
+    <div class="note" id="bdStatus">Beløp i kroner eks. mva. «Fyll ut» lager et forslag fra fjorårets faktiske tall – trykk «?» øverst for forklaring. Juster deretter enkeltmåneder og trykk Lagre.</div>
   </section>
 
   <section>
@@ -1448,6 +1457,77 @@ async function tegnRapport(){
   h += `<div class="note" style="margin-top:14px">Grunnlag: Fiken (konto 3000–8799). Omsetning er uten tips (3900), lønn er uten utbetalt tips. Lagerendringer registrert i portalen er med i varekost. Bilag datert etter perioden er ikke med.</div>`;
   el.innerHTML = h;
 }
+
+
+// ---- Hjelp («?») ----
+const HJELP = [
+  [/^Nøkkeltall$/, `<p><b>Omsetning</b>: salg eks. mva fra Fiken (konto 3000–3899), uten tips. Sammenlignes med samme periode i fjor og med budsjett.</p>
+    <p><b>Varekost</b>: innkjøp av mat og drikke (4xxx) i % av omsetningen, justert for registrerte lagerendringer. <b>Lønnskost</b>: 5xxx uten utbetalt tips. <b>Prime cost</b> = varekost + lønn – det viktigste kostnadstallet for en restaurant.</p>
+    <p><b>ADK</b>: andre driftskostnader (6000–7999) som husleie, strøm, regnskap. <b>Driftsresultat</b> = omsetning − varekost − lønn − ADK. «Etter finans» trekker i tillegg fra renter o.l.</p>
+    <p>Grønt = bedre enn sammenligningen, rødt = dårligere. Velg periode med Måned / Hittil i år / Velg periode over.</p>`],
+  [/^Rapport/, `<p>En ferdig skrevet rapport for en måned, et kvartal eller et år – i samme stil som en økonomisjefs rapport til styret.</p>
+    <p>Velg type og periode. Standard er siste hele periode. Teksten og tiltakene lages automatisk ut fra tallene (ikke av en person eller KI), så les dem som et utgangspunkt.</p>
+    <p><b>Skriv ut / PDF</b> skriver bare ut rapporten – velg «Lagre som PDF» for å sende den videre.</p>`],
+  [/^Omsetning per/, `<p>Omsetningen i valgt periode mot i fjor. <b>Per dag</b> sammenligner med samme ukedag i fjor (364 dager tilbake), og dager dere hadde stengt er utelatt. <b>Akkumulert</b> viser summen så langt i perioden.</p>
+    <p>Trykk på grafen for å se tallene for en dag eller måned.</p>`],
+  [/^Per kategori/, `<p>Omsetning per salgskonto (mat, vin, øl …) med andel og endring mot i fjor. Varekost % per kategori forutsetter at innkjøpet er ført på tilsvarende varekostkonto i Fiken.</p>`],
+  [/^Innkjøp per leverandør/, `<p>Innkjøp eks. mva per leverandør i perioden, mot samme periode i fjor. Velg kategori i nedtrekkslisten – den styrer også tabellen «per måned» under.</p>
+    <p>Endringene er ikke fargelagt: mer innkjøp hos én leverandør er ikke bra eller dårlig i seg selv.</p>`],
+  [/^Andre driftskostnader/, `<p>Alle kostnadskontoer 6000–7999 i perioden, mot i fjor. Rødt betyr at kontoen har økt. Store hopp skyldes ofte at en faktura dekker flere måneder (f.eks. forsikring eller årlig lisens).</p>`],
+  [/kost per måned$|^Varekost per måned/, `<p>Varekost i % av omsetningen for valgt kategori, måned for måned. «Snitt 3 mnd» jevner ut at fakturaer bokføres i en annen måned enn varene brukes.</p>`],
+  [/^Siste 13 måneder/, `<p>Hovedtallene per måned for det siste året. Inneværende måned sammenlignes med samme dager i fjor.</p>
+    <p>Tips vises bare når du har åpnet dem med tipspassordet (🔒 Vis tips).</p>`],
+  [/^Lagerendring/, `<p>Fiken bokfører ikke lagerendring gjennom året. Etter en varetelling registrerer du endringen her, så blir varekosten riktig.</p>
+    <ul><li><b>Positivt beløp</b> = lageret har økt (varekosten går ned).</li><li><b>Negativt beløp</b> = lageret har gått ned (varekosten går opp).</li></ul>
+    <p>Datoen bør være dagen dere talte, f.eks. siste dag i måneden. Endringen gjelder i perioder som inkluderer den datoen.</p>`],
+  [/^Prisendringer fra fakturaer/, `<p>Sammenligner prisen på siste leverandørfaktura med prisen i prislisten i Kjøkkenprosent.</p>
+    <ul><li><b>Pris nå</b> = prislisten. <b>Fakturapris</b> = siste faktura, delt på faktor.</li><li><b>Faktor</b> = hvor mange prisliste-enheter én fakturaenhet er (smør 500 g og prisliste i kg → 0,5; kanne 5 L og prisliste i liter → 5).</li><li>⚠ betyr over 40 % avvik – sjekk faktoren før du oppdaterer.</li></ul>
+    <p><b>Les nye fakturaer</b> henter nye PDF-er fra Fiken. <b>Oppdater</b> setter prislisten lik fakturaprisen.</p>`],
+  [/^Prisvarer uten kobling/, `<p>Varelinjer fra fakturaene som ikke er koblet til en vare i prislisten ennå. Velg riktig vare, sett faktor og trykk <b>Koble</b>. Koblingen huskes for senere fakturaer.</p>
+    <p><b>Ignorer</b> skjuler varer dere ikke har i prislisten (f.eks. frakt, emballasje).</p>`],
+  [/^Koblede varer/, `<p>Alle koblinger mellom fakturalinjer og prislisten. Endre faktor her, eller fjern en feil kobling og koble på nytt. «Angre» henter frem en ignorert vare igjen.</p>`],
+  [/^Budsjett mot faktisk/, `<p>Omsetning og resultat per måned mot budsjettet for valgt år. Inneværende måned (*) sammenlignes med budsjettet fordelt på dagene som har gått.</p>`],
+  [/^Budsjett$/, `<p>Budsjett per måned for omsetning, varekost, lønn og ADK. Skriv tall direkte i feltene og trykk <b>Lagre budsjett</b>.</p>
+    <p><b>Fyll ut</b> lager et forslag fra fjorårets faktiske tall:</p>
+    <ul><li><b>Omsetningsvekst %</b>: hvor mye mer dere regner med å selge enn i fjor. Varekosten følger automatisk med samme varekost-% som i fjor.</li>
+    <li><b>Prisøkning lønn og ADK %</b>: forventet økning i lønnsnivå, husleie, strøm o.l. – typisk 3–5 % (lønnsoppgjør/prisstigning). Bruk 0 hvis kostnadene skal stå som i fjor.</li>
+    <li>Lønn og ADK fordeles likt på 12 måneder. Planlegger dere flere ansatte eller sesongvariasjon, juster enkeltmåneder etterpå.</li></ul>
+    <p>Ingenting lagres før du trykker <b>Lagre budsjett</b>.</p>`],
+  [/^Historikk/, `<p>Henter alle tall fra Fiken på nytt fra 1. januar i fjor. Den nattlige oppdateringen henter bare de siste 40 dagene – bruk denne hvis noe eldre er rettet eller etterført i Fiken.</p>`],
+];
+function hjelpKnapp(html, ankerEtter){
+  const btn = document.createElement("button");
+  btn.className = "hjelpBtn"; btn.type = "button"; btn.textContent = "?"; btn.setAttribute("aria-label", "Hjelp");
+  const boks = document.createElement("div");
+  boks.className = "hjelp hidden"; boks.innerHTML = html;
+  btn.onclick = () => { boks.classList.toggle("hidden"); btn.classList.toggle("on", !boks.classList.contains("hidden")); };
+  ankerEtter.after(boks);
+  return btn;
+}
+function leggTilHjelp(){
+  document.querySelectorAll("main > section").forEach(sec => {
+    const h2 = [...sec.querySelectorAll("h2")].find(x => !x.closest("#rapInnhold"));
+    if (!h2 || h2.dataset.hjelp) return;
+    const tekst = h2.textContent.trim();
+    const funn = HJELP.find(([re]) => re.test(tekst));
+    if (!funn) return;
+    h2.dataset.hjelp = "1";
+    const iBar = h2.parentElement !== sec;   // overskriften står i en rad med knapper
+    const anker = iBar ? h2.parentElement : h2;
+    const btn = hjelpKnapp(funn[1], anker);
+    if (!iBar) h2.classList.add("medHjelp");
+    h2.after(btn);
+  });
+  // Nøkkeltall-flisene
+  const fh = $("flisHjelp");
+  if (fh && !fh.childElementCount){
+    const funn = HJELP.find(([re]) => re.test("Nøkkeltall"));
+    const b = hjelpKnapp(funn[1], fh);
+    const lbl = document.createElement("span"); lbl.className = "note"; lbl.style.marginLeft = "6px"; lbl.textContent = "Hva betyr tallene?";
+    fh.append(b, lbl);
+  }
+}
+leggTilHjelp();
 
 // ---- Faner ----
 const FANE_FOR = [
