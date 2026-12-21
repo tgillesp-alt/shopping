@@ -222,6 +222,7 @@
     </div>
     <div class="note" id="prStatus" style="margin:0 0 8px"></div>
     <div class="scroll"><table id="prTab"></table></div>
+    <div class="note" style="color:var(--crit)">Prislisten i Kjøkkenprosent er ikke kvalitetssikret ennå – bruk tallene her som arbeidsliste, ikke som grunnlag for beslutninger.</div>
     <div class="note">Fakturapris er netto etter rabatt, eks. mva, delt på faktor slik at den står i prislistens enhet. Faktor = hvor mange prisliste-enheter én fakturaenhet er (smør 500 g og prisliste i kg = 0,5; kanne 5 L og prisliste i liter = 5). ⚠ betyr over 40 % avvik – sjekk faktoren før du oppdaterer. Slike rader tas ikke med i «Oppdater alle».</div>
   </section>
 
@@ -1440,7 +1441,7 @@ async function tegnRapport(){
   const tiltak = [];
   if (B?.o && A.o){
     const dv = andel(A.v,A.o) - B.v/B.o, dl = andel(A.l,A.o) - B.l/B.o, da = andel(A.a,A.o) - B.a/B.o;
-    if (dv > 0.01) tiltak.push(`Varekost er ${ppTxt(dv)} over budsjett (≈ ${kr(dv*A.o)}). Gå gjennom prisendringer under <i>Priser</i> og menyprisene i Kjøkkenprosent.`);
+    if (dv > 0.01) tiltak.push(`Varekost er ${ppTxt(dv)} over budsjett (≈ ${kr(dv*A.o)}). Se hvilke kategorier og leverandører som har økt mest i tabellene over, og om lagerendring er registrert.`);
     if (dl > 0.01) tiltak.push(`Lønn er ${ppTxt(dl)} over budsjett (≈ ${kr(dl*A.o)}). Sjekk vaktplan mot omsetning per dag – særlig rolige ukedager.`);
     if (da > 0.01) tiltak.push(`Andre driftskostnader er ${ppTxt(da)} over budsjett (≈ ${kr(da*A.o)}). Se kontoene med størst økning over.`);
     if (A.o < B.o * 0.95) tiltak.push(`Omsetningen er ${pct(1 - A.o/B.o)} under budsjett. Vurder tiltak for rolige dager eller juster budsjettet.`);
@@ -1480,7 +1481,7 @@ const HJELP = [
   [/^Lagerendring/, `<p>Fiken bokfører ikke lagerendring gjennom året. Etter en varetelling registrerer du endringen her, så blir varekosten riktig.</p>
     <ul><li><b>Positivt beløp</b> = lageret har økt (varekosten går ned).</li><li><b>Negativt beløp</b> = lageret har gått ned (varekosten går opp).</li></ul>
     <p>Datoen bør være dagen dere talte, f.eks. siste dag i måneden. Endringen gjelder i perioder som inkluderer den datoen.</p>`],
-  [/^Prisendringer fra fakturaer/, `<p>Sammenligner prisen på siste leverandørfaktura med prisen i prislisten i Kjøkkenprosent.</p>
+  [/^Prisendringer fra fakturaer/, `<p><b>Merk:</b> Prislisten i Kjøkkenprosent er ikke oppdatert eller kvalitetssikret ennå. Avvikene her sier derfor mer om prislisten enn om faktiske prisøkninger.</p><p>Sammenligner prisen på siste leverandørfaktura med prisen i prislisten i Kjøkkenprosent.</p>
     <ul><li><b>Pris nå</b> = prislisten. <b>Fakturapris</b> = siste faktura, delt på faktor.</li><li><b>Faktor</b> = hvor mange prisliste-enheter én fakturaenhet er (smør 500 g og prisliste i kg → 0,5; kanne 5 L og prisliste i liter → 5).</li><li>⚠ betyr over 40 % avvik – sjekk faktoren før du oppdaterer.</li></ul>
     <p><b>Les nye fakturaer</b> henter nye PDF-er fra Fiken. <b>Oppdater</b> setter prislisten lik fakturaprisen.</p>`],
   [/^Prisvarer uten kobling/, `<p>Varelinjer fra fakturaene som ikke er koblet til en vare i prislisten ennå. Velg riktig vare, sett faktor og trykk <b>Koble</b>. Koblingen huskes for senere fakturaer.</p>
