@@ -110,6 +110,15 @@
   <label>Passord<input id="pw" type="password" autocomplete="current-password"></label>
   <button class="primary" id="loginBtn">Logg inn</button>
   <div class="note" id="loginMsg"></div>
+  <div class="note" style="margin-top:10px"><a href="#" id="glemtLenke">Glemt passord?</a></div>
+</div>
+
+<div id="nyttPwView" class="login hidden">
+  <h2 style="margin-top:0">Velg nytt passord</h2>
+  <label>Nytt passord<input id="nyttPw" type="password" autocomplete="new-password"></label>
+  <label>Gjenta passord<input id="nyttPw2" type="password" autocomplete="new-password"></label>
+  <button class="primary" id="nyttPwBtn">Lagre passord</button>
+  <div class="note" id="nyttPwMsg"></div>
 </div>
 
 <div id="appView" class="hidden">
@@ -390,6 +399,8 @@ function beregnPeriode(){
 }
 
 async function start(){
+  // Kommer fra «Glemt passord»-lenken: vis skjema for nytt passord i stedet for appen
+  if (/type=recovery/.test(location.hash)){ $("loginView").classList.add("hidden"); $("nyttPwView").classList.remove("hidden"); return; }
   const { data:{ session } } = await sb.auth.getSession();
   if (!session){ $("loginView").classList.remove("hidden"); return; }
   $("appView").classList.remove("hidden");
@@ -398,6 +409,29 @@ async function start(){
   $("tilDato").value = iso(t);
   await lastAlt();
 }
+
+// Glemt passord: sender lenke på e-post. Lenken åpner denne siden, der du velger nytt passord.
+$("glemtLenke").onclick = async (e) => {
+  e.preventDefault();
+  const epost = $("email").value.trim();
+  if (!epost){ $("loginMsg").textContent = "Skriv inn e-postadressen først, og trykk «Glemt passord?» igjen."; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(epost, { redirectTo: location.origin + location.pathname });
+  $("loginMsg").textContent = error ? "Feil: " + error.message : "Sjekk e-posten din – vi har sendt en lenke for å velge nytt passord.";
+};
+sb.auth.onAuthStateChange((hendelse) => {
+  if (hendelse === "PASSWORD_RECOVERY"){
+    $("loginView").classList.add("hidden"); $("appView").classList.add("hidden"); $("nyttPwView").classList.remove("hidden");
+  }
+});
+$("nyttPwBtn").onclick = async () => {
+  const a = $("nyttPw").value, b = $("nyttPw2").value;
+  if (a.length < 8){ $("nyttPwMsg").textContent = "Passordet må ha minst 8 tegn."; return; }
+  if (a !== b){ $("nyttPwMsg").textContent = "Passordene er ikke like."; return; }
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error){ $("nyttPwMsg").textContent = "Feil: " + error.message; return; }
+  history.replaceState(null, "", location.pathname);
+  $("nyttPwView").classList.add("hidden"); start();
+};
 
 $("loginBtn").onclick = async () => {
   $("loginMsg").textContent = "";
