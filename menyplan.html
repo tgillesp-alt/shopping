@@ -28,11 +28,12 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 
 .sek { display: flex; align-items: center; justify-content: space-between; margin: 1.25rem 0 0.5rem; }
 .sek h2 { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.08em; color: #4a4844; }
-.sek span { font-weight: 500; color: #6b6862; letter-spacing: 0; }
-.nyrad { display: flex; gap: 8px; margin-bottom: 8px; }
+.sek h2 span, .sek h3 span { font-weight: 500; color: #6b6862; letter-spacing: 0; }
+.ny { background: #fff; border: 0.5px solid #e5e2da; border-radius: 14px; padding: 1rem; margin-top: 0.75rem; display: grid; gap: 0.55rem; }
+.ny .inp { background: #f7f6f3; width: 100%; color: #1a1a1a; }
+.ny button { padding: 0.8rem; border: none; border-radius: 10px; background: #1a1a1a; color: #fff; font-size: 0.95rem; font-weight: 600; }
 .inp { flex: 1; min-width: 0; padding: 0.75rem 0.85rem; border: 0.5px solid #d5d1c6; border-radius: 10px; font-size: 16px; background: #fff; outline: none; }
 .inp:focus { border-color: #1a1a1a; }
-.nyrad button { width: 48px; border: none; border-radius: 10px; background: #1a1a1a; color: #fff; font-size: 1.3rem; }
 .liste { background: #fff; border: 0.5px solid #e5e2da; border-radius: 12px; }
 .rett { display: flex; align-items: flex-start; border-bottom: 0.5px solid #ece9e1; }
 .rett:last-child { border-bottom: none; }
@@ -46,8 +47,7 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 .fjern { font-size: 0.85rem; }
 .sek.under { margin: 0.9rem 0 0.4rem; }
 .sek h3 { font-size: 0.85rem; font-weight: 600; }
-.merke { font-size: 0.72rem; color: #6b6862; padding-top: 9px; margin-bottom: -8px; }
-.velg { font-size: 16px; padding: 6px 8px; margin-bottom: 10px; border: 0.5px solid #d5d1c6; border-radius: 8px; background: #fff; color: #1a1a1a; }
+.velg { display: block; max-width: 100%; font-family: inherit; font-size: 16px; color: #6b6862; background: none; border: none; padding: 4px 0; margin: 0 0 6px -4px; zoom: 0.8; }
 .tom { padding: 12px 14px; font-size: 0.85rem; color: #6b6862; min-height: 46px; display: flex; align-items: center; border-bottom: 0.5px solid #ece9e1; }
 .tom:last-child { border-bottom: none; }
 .panel { background: #fff; border: 0.5px solid #e5e2da; border-radius: 12px; padding: 0.85rem; }
@@ -96,9 +96,11 @@ const GRUPPER = {
   hovedrett: ['Rimelig sjømat', 'Fisk', 'Lyst kjøtt/fugl', 'Rødt kjøtt'],
   dessert: ['Sjokolade', 'Krem', 'Bakverk', 'Tradisjon']
 };
+const ETT = { forrett: 'Forrett', hovedrett: 'Hovedrett', dessert: 'Dessert' };
 const KAT = { forrett: 'Forretter', hovedrett: 'Hovedretter', dessert: 'Desserter' };
 let retter = [];
 let fane = 'bank';
+let ny = { navn: '', kat: '' };              // det som står i skjemaet for ny idé
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const finn = id => retter.find(r => r.id === id);
@@ -225,12 +227,14 @@ function lenker(r) {
 }
 
 const usortert = r => !GRUPPER[r.kategori].includes(r.gruppe);
-const velger = r => `<select class="velg" data-gruppe="${r.id}" aria-label="Velg gruppe"><option value="">Velg gruppe …</option>${GRUPPER[r.kategori].map(g => `<option>${g}</option>`).join('')}</select>`;
+// Undermeny med alle grupper, brukt både ved ny idé og for å flytte en rett
+const valg = (kat, gruppe) => Object.keys(KAT).map(k => `<optgroup label="${KAT[k]}">${GRUPPER[k].map(g => `<option value="${k}|${g}" ${k === kat && g === gruppe ? 'selected' : ''}>${ETT[k]}: ${g}</option>`).join('')}</optgroup>`).join('');
+const velger = r => `<select class="velg" data-gruppe="${r.id}" aria-label="Kategori">${usortert(r) ? '<option value="">Velg kategori …</option>' : ''}${valg(r.kategori, r.gruppe)}</select>`;
 
 function rad(r) {
   const l = lenker(r);
   return `<div class="rett"><button class="stjerne ${r.plass ? 'pa' : ''}" data-stjerne="${r.id}" aria-pressed="${!!r.plass}" aria-label="${r.plass ? 'Flytt til idébank' : 'Flytt til 4-4-4'}">${r.plass ? '★' : '☆'}</button>
-    <div class="midt">${fane === 'meny' && !usortert(r) ? `<div class="merke">${r.gruppe}</div>` : ''}<textarea class="linje" rows="1" data-id="${r.id}" aria-label="Rett" enterkeyhint="done">${esc(r.navn)}</textarea><div class="lenker" ${l ? '' : 'hidden'}>${l}</div>${usortert(r) ? velger(r) : ''}</div>
+    <div class="midt"><textarea class="linje" rows="1" data-id="${r.id}" aria-label="Rett" enterkeyhint="done">${esc(r.navn)}</textarea><div class="lenker" ${l ? '' : 'hidden'}>${l}</div>${velger(r)}</div>
     <button class="fjern" data-slett="${r.id}" aria-label="Slett">✕</button></div>`;
 }
 
@@ -241,24 +245,22 @@ function menyDel(k) {
   const linjer = GRUPPER[k].map(g => l.filter(r => r.gruppe === g).map(rad).join('') || (l.length < 4 ? `<div class="tom">${g} – ledig</div>` : '')).join('');
   return `<div class="sek"><h2>${KAT[k]} <span>${l.length}/4</span></h2></div><div class="liste">${linjer}${l.filter(usortert).map(rad).join('')}</div>`;
 }
-function bankDel(k, l, utkast) {
-  const uten = l.filter(usortert);
-  return `<div class="sek"><h2>${KAT[k]} <span>${l.length}</span></h2></div>` +
-    (uten.length ? `<div class="sek under"><h3>Usortert</h3></div><div class="liste">${uten.map(rad).join('')}</div>` : '') +
-    GRUPPER[k].map((g, i) => {
-      const x = l.filter(r => r.gruppe === g), n = k + '-' + i;
-      return `<div class="sek under"><h3>${g}</h3></div>
-        <form class="nyrad" data-ny="${n}"><input class="inp" aria-label="Ny idé, ${KAT[k].toLowerCase()}, ${g}" placeholder="Ny idé …" autocomplete="off" enterkeyhint="done" value="${esc(utkast[n])}"><button aria-label="Legg til">+</button></form>` +
-        (x.length ? `<div class="liste">${x.map(rad).join('')}</div>` : '');
-    }).join('');
+function bankDel(k, l) {
+  if (!l.length) return '';
+  const del = (navn, x) => x.length ? `<div class="sek under"><h3>${navn} <span>(${x.length})</span></h3></div><div class="liste">${x.map(rad).join('')}</div>` : '';
+  return `<div class="sek"><h2>${KAT[k]} <span>${l.length}</span></h2></div>` + del('Usortert', l.filter(usortert)) +
+    GRUPPER[k].map(g => del(g, l.filter(r => r.gruppe === g))).join('');
 }
+
+const skjema = () => { const [k, g] = ny.kat.split('|'); return `<form class="ny"><input class="inp" id="ny-navn" aria-label="Rett" placeholder="Rett *" autocomplete="off" enterkeyhint="done" value="${esc(ny.navn)}">
+  <select class="inp" id="ny-kat" aria-label="Kategori"><option value="">Kategori *</option>${valg(k, g)}</select><button>+ Legg til</button></form>`; };
 
 function tegnOpp() {
   const bank = retter.filter(r => !r.plass);
-  const utkast = Object.fromEntries([...document.querySelectorAll('[data-ny] input')].map(i => [i.closest('form').dataset.ny, i.value]));
+  if ($('ny-navn')) ny = { navn: $('ny-navn').value, kat: $('ny-kat').value };
   $('app').innerHTML = `<div class="tabs"><button class="tab ${fane === 'bank' ? 'active' : ''}" data-fane="bank">Idébank (${bank.length})</button>
-    <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button></div>` +
-    Object.keys(KAT).map(k => fane === 'meny' ? menyDel(k) : bankDel(k, bank.filter(r => r.kategori === k).reverse(), utkast)).join('');
+    <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button></div>` + (fane === 'bank' ? skjema() : '') +
+    Object.keys(KAT).map(k => fane === 'meny' ? menyDel(k) : bankDel(k, bank.filter(r => r.kategori === k).reverse())).join('');
   document.querySelectorAll('.linje').forEach(hoyde);
 }
 const hoyde = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
@@ -268,10 +270,11 @@ window.addEventListener('resize', () => document.querySelectorAll('.linje').forE
 const app = $('app');
 app.addEventListener('submit', e => {
   e.preventDefault();
-  const [kat, nr] = e.target.dataset.ny.split('-'), navn = e.target.querySelector('input').value.trim(); if (!navn) return;
-  const r = { id: uuid(), kategori: kat, gruppe: GRUPPER[kat][nr], navn, plass: null, opprettet: new Date().toISOString() };
-  retter.push(r); e.target.reset(); endret(r, true); tegnOpp();
-  document.querySelector(`[data-ny=${kat}-${nr}] input`).focus();       // klar for neste idé
+  const navn = $('ny-navn').value.trim(), [kategori, gruppe] = $('ny-kat').value.split('|');
+  if (!navn || !gruppe) return alert('Fyll inn rett og kategori');
+  const r = { id: uuid(), kategori, gruppe, navn, plass: null, opprettet: new Date().toISOString() };
+  retter.push(r); $('ny-navn').value = ''; endret(r, true); tegnOpp();
+  $('ny-navn').focus();       // kategorien står, klar for neste idé
 });
 app.addEventListener('input', e => {
   const r = finn(e.target.dataset.id); if (!r) return;
@@ -281,7 +284,10 @@ app.addEventListener('input', e => {
 });
 app.addEventListener('change', e => {
   const r = finn(e.target.dataset.gruppe); if (!r || !e.target.value) return;
-  r.gruppe = e.target.value; endret(r, true); tegnOpp();
+  const [kategori, gruppe] = e.target.value.split('|');
+  const bytt = () => { r.kategori = kategori; r.gruppe = gruppe; endret(r, true); tegnOpp(); };
+  // Bytter retten mellom forrett/hovedrett/dessert, går den tilbake til idébanken
+  if (r.plass && kategori !== r.kategori) flytt(async () => { await settPlass(r, null); bytt(); }); else bytt();
 });
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.id) { e.preventDefault(); e.target.blur(); } });
 app.addEventListener('click', async e => {
