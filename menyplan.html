@@ -21,7 +21,7 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 .status.feil { color: #ffb4a0; }
 .btn-sm { padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.78rem; font-weight: 600; border: none; background: rgba(255,255,255,0.14); color: #fff; }
 
-.main { padding: 1rem 1.25rem; padding-bottom: calc(4rem + env(safe-area-inset-bottom)); max-width: 900px; margin: 0 auto; }
+.main { padding: 1rem 1.25rem; padding-bottom: calc(4rem + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
 .tabs { display: flex; gap: 6px; margin-bottom: 0.5rem; }
 .tab { flex: 1; padding: 0.75rem; border-radius: 10px; font-size: 0.88rem; font-weight: 600; background: #fff; border: 0.5px solid #e5e2da; color: #6b6862; }
 .tab.active { background: #1a1a1a; color: #fff; }
@@ -29,49 +29,27 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 .sek { display: flex; align-items: center; justify-content: space-between; margin: 1.25rem 0 0.5rem; }
 .sek h2 { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.08em; color: #4a4844; }
 .sek span { font-weight: 500; color: #6b6862; letter-spacing: 0; }
-.ny { background: #fff; border: 0.5px solid #d5d1c6; border-radius: 8px; padding: 0.55rem 0.8rem; font-size: 0.8rem; font-weight: 600; }
-.liste { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-.kort { background: #fff; border: 0.5px solid #e5e2da; border-radius: 12px; display: flex; align-items: stretch; min-height: 64px; }
-.kort-apne { flex: 1; min-width: 0; text-align: left; background: none; border: none; padding: 0.8rem 0 0.8rem 0.9rem; }
-.kort-navn { font-size: 0.95rem; font-weight: 700; overflow-wrap: anywhere; }
-.kort-deler { font-size: 0.82rem; color: #6b6862; margin-top: 3px; line-height: 1.4; overflow-wrap: anywhere; }
-.kort-tall { font-size: 0.78rem; color: #4a4844; margin-top: 5px; }
-.stjerne { width: 52px; flex-shrink: 0; background: none; border: none; font-size: 1.5rem; color: #8a8782; }
-.stjerne.pa { color: #b97700; }
-.tom { border: 1px dashed #c4c0b6; border-radius: 12px; min-height: 64px; display: flex; align-items: center; padding: 0 0.9rem; font-size: 0.85rem; color: #6b6862; background: none; width: 100%; text-align: left; }
-
-.felt { display: block; font-size: 0.75rem; font-weight: 600; color: #4a4844; margin-bottom: 4px; }
-.inp { width: 100%; padding: 0.7rem 0.8rem; border: 0.5px solid #d5d1c6; border-radius: 10px; font-size: 16px; background: #fff; outline: none; }
+.nyrad { display: flex; gap: 8px; margin-bottom: 8px; }
+.inp { flex: 1; min-width: 0; padding: 0.75rem 0.85rem; border: 0.5px solid #d5d1c6; border-radius: 10px; font-size: 16px; background: #fff; outline: none; }
 .inp:focus { border-color: #1a1a1a; }
-textarea.inp { resize: vertical; min-height: 64px; line-height: 1.4; display: block; }
-.navnrad { display: flex; gap: 8px; }
-.navnrad .inp { font-weight: 700; }
-.navnrad .stjerne { background: #fff; border: 0.5px solid #d5d1c6; border-radius: 10px; }
-.seg { display: flex; gap: 6px; margin: 10px 0 14px; }
-.seg button { flex: 1; padding: 0.65rem 0.2rem; border-radius: 10px; border: 0.5px solid #d5d1c6; background: #fff; font-size: 0.82rem; font-weight: 600; color: #6b6862; }
-.seg button.active { background: #1a1a1a; color: #fff; }
-.skjema { display: grid; gap: 12px; }
+.nyrad button { width: 48px; border: none; border-radius: 10px; background: #1a1a1a; color: #fff; font-size: 1.3rem; }
+.liste { background: #fff; border: 0.5px solid #e5e2da; border-radius: 12px; }
+.rett { display: flex; align-items: flex-start; border-bottom: 0.5px solid #ece9e1; }
+.rett:last-child { border-bottom: none; }
+.midt { flex: 1; min-width: 0; }
+.linje { display: block; width: 100%; border: none; background: none; outline: none; resize: none; overflow: hidden; font-size: 16px; line-height: 22px; padding: 12px 0; }
+.lenker { padding-bottom: 8px; }
+.lenker a { display: block; color: #185fa5; font-size: 0.82rem; padding: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stjerne, .fjern { flex-shrink: 0; width: 48px; height: 46px; background: none; border: none; color: #8a8782; }
+.stjerne { font-size: 1.4rem; }
+.stjerne.pa { color: #b97700; }
+.fjern { font-size: 0.85rem; }
+.tom { padding: 12px 14px; font-size: 0.85rem; color: #6b6862; min-height: 46px; display: flex; align-items: center; border-bottom: 0.5px solid #ece9e1; }
+.tom:last-child { border-bottom: none; }
 .panel { background: #fff; border: 0.5px solid #e5e2da; border-radius: 12px; padding: 0.85rem; }
-.panel .inp { background: #f7f6f3; }
-.kostrad { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; font-size: 0.8rem; color: #6b6862; }
-.kostrad .inp { width: 96px; color: #1a1a1a; text-align: right; padding: 0.5rem 0.7rem; }
-.sum { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: 0.9rem; align-items: center; }
-.sum .inp { width: 110px; text-align: right; }
-.sum b { text-align: right; }
-.tallerken { display: block; width: 100%; max-width: 340px; margin: 0 auto; }
-.tallerken.tegn { touch-action: none; cursor: crosshair; }
 .rad { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-.rad.midt { justify-content: center; }
 .knapp { padding: 0.65rem 0.9rem; border-radius: 10px; font-size: 0.85rem; font-weight: 600; border: 0.5px solid #d5d1c6; background: #fff; }
 .knapp.sort { background: #1a1a1a; color: #fff; }
-.knapp.slett { color: #a32d1a; }
-.lenke { display: flex; align-items: center; gap: 6px; border-bottom: 0.5px solid #ece9e1; }
-.lenke a { flex: 1; min-width: 0; padding: 0.7rem 0; color: #185fa5; font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lenke button { border: none; background: none; width: 44px; height: 44px; color: #6b6862; }
-@media (min-width: 720px) {
-  .skjema { grid-template-columns: 1fr 1fr; }
-  .bred { grid-column: 1 / -1; }
-}
 
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; display: flex; align-items: flex-end; justify-content: center; }
 .modal { background: #fff; border-radius: 20px 20px 0 0; padding: 1.5rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom)); width: 100%; max-width: 500px; display: grid; gap: 8px; }
@@ -81,16 +59,13 @@ textarea.inp { resize: vertical; min-height: 64px; line-height: 1.4; display: bl
 
 #utskrift { display: none; }
 @media print {
-  @page { size: A4 landscape; margin: 10mm; }
+  @page { size: A4; margin: 20mm; }
   body { background: #fff; }
   header, .main, .overlay { display: none !important; }
   #utskrift { display: block; }
-  #utskrift h1 { font-size: 13pt; margin-bottom: 1mm; }
-  #utskrift h2 { font-size: 9pt; margin: 2.5mm 0 1mm; text-transform: uppercase; }
-  #utskrift table { width: 99.6%; border-collapse: collapse; table-layout: fixed; }
-  #utskrift th, #utskrift td { border: 0.3mm solid #999; padding: 1mm 1.5mm; font-size: 8pt; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  #utskrift td { height: 10.5mm; }
-  #utskrift tr { break-inside: avoid; }
+  #utskrift h1 { font-size: 18pt; margin-bottom: 8mm; }
+  #utskrift h2 { font-size: 11pt; margin: 8mm 0 2mm; text-transform: uppercase; letter-spacing: 0.08em; }
+  #utskrift li { font-size: 13pt; line-height: 1.4; margin: 0 0 3mm 7mm; overflow-wrap: anywhere; }
 }
 </style>
 </head>
@@ -113,21 +88,11 @@ const TABELL = 'menyplan_retter';
 const MVA = 0.25;
 const PLASSER = [1, 2, 3, 4];
 const KAT = { forrett: 'Forretter', hovedrett: 'Hovedretter', dessert: 'Desserter' };
-const KAT1 = { forrett: 'Forrett', hovedrett: 'Hovedrett', dessert: 'Dessert' };
-const DELER = {
-  forrett: ['Protein', 'Karbs', 'Greens', 'Saus', 'Topping / sprøtt / urter'],
-  hovedrett: ['Protein', 'Karbs', 'Greens', 'Saus', 'Topping / sprøtt / urter'],
-  dessert: ['Base', 'Frukt / bær', 'Krem / is', 'Saus', 'Topping / sprøtt / urter']
-};
-
 let retter = [];
-let fane = 'meny';
-let tegner = false;
+let fane = 'bank';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const finn = id => retter.find(r => r.id === id);
-const tall = s => { const n = parseFloat(String(s ?? '').replace(/\s/g, '').replace(',', '.')); return isFinite(n) && n >= 0 ? n : null; };
-const kr = n => n.toLocaleString('no-NO', { maximumFractionDigits: 2 });
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 
 // ---------- Database ----------
@@ -142,19 +107,11 @@ async function db(path, method = 'GET', body, extra = {}) {
   return t ? JSON.parse(t) : null;
 }
 
-function rens(r) {
-  r.deler = [0, 1, 2, 3, 4].map(i => ({ tekst: r.deler?.[i]?.tekst || '', kost: r.deler?.[i]?.kost ?? null }));
-  r.lenker = Array.isArray(r.lenker) ? r.lenker : [];
-  r.skisse = Array.isArray(r.skisse) ? r.skisse : [];
-  if (r.pris != null) r.pris = Number(r.pris);
-  return r;
-}
-
 async function hent() {
   try {
     const rader = await db(TABELL + '?select=*&order=opprettet.asc');
     if (ventende.size || lagrer) return;
-    retter = rader.map(rens);
+    retter = rader;
     tegnOpp();
   } catch (e) {
     if (e.status === 404 || /PGRST205|does not exist/.test(e.message)) return visOppsett();
@@ -179,11 +136,10 @@ function visOppsett() {
 
 // Lagrer automatisk. Endringer ligger i kø til databasen har svart.
 const ventende = new Set();
-const utkast = new Set();                     // nye, helt tomme retter som ikke er lagret ennå
 let lagrer = false, timer = null;
 function status(t, feil) { $('status').textContent = t; $('status').classList.toggle('feil', !!feil); }
 function endret(r, straks) {
-  utkast.delete(r.id); ventende.add(r.id); status('Lagrer…');
+  ventende.add(r.id); status('Lagrer…');
   clearTimeout(timer); timer = setTimeout(lagreKo, straks ? 0 : 700);
 }
 async function lagreKo() {
@@ -195,7 +151,7 @@ async function lagreKo() {
   let vent = 0;
   try {
     if (r) {
-      const { plass, ...rad } = r;            // plass styres bare av stjernen
+      const rad = { id: r.id, kategori: r.kategori, navn: r.navn, opprettet: r.opprettet };   // plass styres bare av stjernen
       await db(TABELL + '?on_conflict=id', 'POST', rad, { Prefer: 'resolution=merge-duplicates,return=minimal' });
     }
     status(ventende.size ? 'Lagrer…' : 'Lagret ✓');
@@ -210,7 +166,7 @@ async function tomKo() {                       // vent til alt er lagret
   for (let i = 0; i < 60 && (lagrer || ventende.size); i++) { if (!lagrer) await lagreKo(); if (lagrer || ventende.size) await new Promise(f => setTimeout(f, 150)); }
   return !ventende.size && !lagrer;
 }
-document.addEventListener('visibilitychange', () => document.hidden ? lagreKo() : (!ventende.size && !aktivId() && hent()));
+document.addEventListener('visibilitychange', () => document.hidden ? lagreKo() : (!ventende.size && !skriver() && hent()));
 window.addEventListener('beforeunload', e => { if (ventende.size || lagrer) { lagreKo(); e.preventDefault(); } });
 
 // ---------- Stjerne ----------
@@ -229,7 +185,6 @@ async function flytt(jobb) {
 }
 function stjerne(id) {
   const r = finn(id);
-  if (utkast.has(id)) endret(r, true);
   if (r.plass) return flytt(() => settPlass(r, null));
   const p = ledig(r.kategori);
   if (p) return flytt(() => settPlass(r, p));
@@ -249,170 +204,76 @@ function modal(html, valg) {
   };
 }
 
-// ---------- Tall ----------
-function regn(r) {
-  const sum = r.deler.reduce((s, d) => s + (d.kost || 0), 0);
-  const eks = r.pris ? r.pris / (1 + MVA) : null;
-  return { sum, eks, pst: eks && sum ? sum / eks * 100 : null };
-}
-const pstTekst = p => p.toLocaleString('no-NO', { maximumFractionDigits: 1 }) + ' %';
-
 // ---------- Visning ----------
-const aktivId = () => (location.hash.match(/^#\/rett\/([\w-]+)$/) || [])[1];
-window.addEventListener('hashchange', () => { tegner = false; tegnOpp(); scrollTo(0, 0); });
+const skriver = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && !!document.activeElement.value;
+const trygg = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
+
+// Lenker som limes inn i linjen blir klikkbare under teksten
+function lenker(r) {
+  const fra = (r.navn.match(/(https?:\/\/|www\.)\S+/gi) || []).map(u => ({ url: /^www/i.test(u) ? 'https://' + u : u }));
+  return [...fra, ...(Array.isArray(r.lenker) ? r.lenker : [])].map(l => { const u = trygg(l.url);
+    return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">↗ ${esc(l.tittel || u.replace(/^https?:\/\/(www\.)?/, ''))}</a>` : ''; }).join('');
+}
+
+function rad(r) {
+  const l = lenker(r);
+  return `<div class="rett"><button class="stjerne ${r.plass ? 'pa' : ''}" data-stjerne="${r.id}" aria-pressed="${!!r.plass}" aria-label="${r.plass ? 'Flytt til idébank' : 'Flytt til 4-4-4'}">${r.plass ? '★' : '☆'}</button>
+    <div class="midt"><textarea class="linje" rows="1" data-id="${r.id}" aria-label="Rett" enterkeyhint="done">${esc(r.navn)}</textarea><div class="lenker" ${l ? '' : 'hidden'}>${l}</div></div>
+    <button class="fjern" data-slett="${r.id}" aria-label="Slett">✕</button></div>`;
+}
 
 function tegnOpp() {
-  const r = finn(aktivId());
-  if (!r) { retter = retter.filter(x => !utkast.has(x.id)); utkast.clear(); }
-  $('tilbake').textContent = r ? '‹ Tilbake' : '‹ Portal';
-  $('tilbake').href = r ? '#/' : 'portal.html';
-  $('tittel').textContent = r ? KAT1[r.kategori] : 'Menyplan';
-  $('skrivut').hidden = !!r;
-  r ? visRett(r) : visListe();
-}
-
-function kort(r) {
-  const b = regn(r), t = [];
-  if (b.sum) t.push('Kost ' + kr(b.sum));
-  if (r.pris) t.push('Pris ' + kr(r.pris));
-  if (b.pst) t.push(pstTekst(b.pst));
-  if (r.lenker.length) t.push(r.lenker.length + (r.lenker.length === 1 ? ' lenke' : ' lenker'));
-  const d = r.deler.map(x => x.tekst.trim()).filter(Boolean).join(' · ');
-  return `<div class="kort"><button class="kort-apne" data-apne="${r.id}"><div class="kort-navn">${esc(r.navn || 'Uten navn')}</div>
-    ${d ? `<div class="kort-deler">${esc(d)}</div>` : ''}${t.length ? `<div class="kort-tall">${t.join(' · ')}</div>` : ''}</button>
-    ${stjerneKnapp(r)}</div>`;
-}
-const stjerneKnapp = r => `<button class="stjerne ${r.plass ? 'pa' : ''}" data-stjerne="${r.id}" aria-pressed="${!!r.plass}" aria-label="${r.plass ? 'Flytt til idébank' : 'Flytt til 4-4-4'}">${r.plass ? '★' : '☆'}</button>`;
-
-function visListe() {
   const bank = retter.filter(r => !r.plass);
-  $('app').innerHTML = `<div class="tabs"><button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button>
-    <button class="tab ${fane === 'bank' ? 'active' : ''}" data-fane="bank">Idébank (${bank.length})</button></div>` +
+  const utkast = Object.fromEntries([...document.querySelectorAll('[data-ny] input')].map(i => [i.closest('form').dataset.ny, i.value]));
+  $('app').innerHTML = `<div class="tabs"><button class="tab ${fane === 'bank' ? 'active' : ''}" data-fane="bank">Idébank (${bank.length})</button>
+    <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button></div>` +
     Object.keys(KAT).map(k => {
-      const l = fane === 'meny' ? iMeny(k) : bank.filter(r => r.kategori === k);
+      const l = fane === 'meny' ? iMeny(k) : bank.filter(r => r.kategori === k).reverse();
       const innhold = fane === 'meny'
-        ? PLASSER.map(p => { const r = l.find(x => x.plass === p); return r ? kort(r) : `<button class="tom" data-fane="bank">${p}. Ledig – stjernemerk en rett i idébanken</button>`; }).join('')
-        : l.map(kort).join('') || '<div class="tom">Ingen ideer ennå</div>';
-      return `<div class="sek"><h2>${KAT[k]} <span>${l.length}${fane === 'meny' ? '/4' : ''}</span></h2>${fane === 'bank' ? `<button class="ny" data-ny="${k}">+ Ny idé</button>` : ''}</div><div class="liste">${innhold}</div>`;
+        ? PLASSER.map(p => { const r = l.find(x => x.plass === p); return r ? rad(r) : `<div class="tom">${p}. Ledig</div>`; }).join('')
+        : l.map(rad).join('');
+      return `<div class="sek"><h2>${KAT[k]} <span>${l.length}${fane === 'meny' ? '/4' : ''}</span></h2></div>` +
+        (fane === 'bank' ? `<form class="nyrad" data-ny="${k}"><input class="inp" aria-label="Ny idé, ${KAT[k].toLowerCase()}" placeholder="Ny idé …" autocomplete="off" enterkeyhint="done" value="${esc(utkast[k])}"><button aria-label="Legg til">+</button></form>` : '') +
+        (innhold ? `<div class="liste">${innhold}</div>` : '');
     }).join('');
+  document.querySelectorAll('.linje').forEach(hoyde);
 }
-
-function visRett(r) {
-  const n = DELER[r.kategori];
-  const del = i => `<div class="panel"><label class="felt" for="d${i}">${n[i]}</label><textarea class="inp" id="d${i}" data-del="${i}">${esc(r.deler[i].tekst)}</textarea>
-    <div class="kostrad"><label for="k${i}">Kost kr</label><input class="inp" id="k${i}" inputmode="decimal" data-kost="${i}" value="${r.deler[i].kost == null ? '' : String(r.deler[i].kost).replace('.', ',')}"></div></div>`;
-  const tekst = (f, navn) => `<div class="panel"><label class="felt" for="${f}">${navn}</label><textarea class="inp" id="${f}" data-felt="${f}">${esc(r[f])}</textarea></div>`;
-  $('app').innerHTML = `
-    <div class="navnrad"><input class="inp" data-felt="navn" aria-label="Navn på rett" placeholder="Navn på rett" value="${esc(r.navn)}">${stjerneKnapp(r)}</div>
-    <div class="seg">${Object.keys(KAT1).map(k => `<button data-kat="${k}" class="${k === r.kategori ? 'active' : ''}">${KAT1[k]}</button>`).join('')}</div>
-    <div class="skjema">
-      ${[0, 1, 2, 3, 4].map(del).join('')}
-      <div class="panel"><div class="felt">Kost og pris</div><div class="sum">
-        <span>Sum kost</span><b id="s-sum"></b>
-        <label for="pris">Pris inkl. mva</label><input class="inp" id="pris" inputmode="decimal" value="${r.pris == null ? '' : String(r.pris).replace('.', ',')}">
-        <span>Pris eks. mva</span><b id="s-eks"></b><span>Kost %</span><b id="s-pst"></b></div></div>
-      <div class="panel bred"><div class="felt">Tallerken</div>
-        <svg class="tallerken" id="tallerken" viewBox="0 0 400 400" role="img" aria-label="Skisse av tallerkenen"></svg>
-        <div class="rad midt"><button class="knapp" id="tegn"></button><button class="knapp" id="angre">Angre strek</button><button class="knapp" id="visk">Visk ut</button></div></div>
-      <div class="panel bred"><div class="felt">Lenker</div><div id="lenker"></div>
-        <form id="nylenke" class="rad"><input class="inp" id="l-url" inputmode="url" autocapitalize="off" autocorrect="off" aria-label="Lenke" placeholder="Lim inn lenke">
-        <input class="inp" id="l-tittel" aria-label="Tittel på lenke" placeholder="Tittel (valgfritt)"><button class="knapp sort">Legg til</button></form></div>
-      ${tekst('mep', 'MEP på forhånd')}${tekst('alaminute', 'À la minute')}${tekst('allergener', 'Allergener')}${tekst('vin', 'Vin')}
-      <div class="bred">${tekst('notater', 'Notater')}</div>
-    </div>
-    <div class="rad"><button class="knapp" id="dupliser">Lag variant</button><button class="knapp slett" id="slett">Slett</button></div>`;
-  visTall(r); visLenker(r); visSkisse(r);
-}
-function visTall(r) {
-  const b = regn(r);
-  $('s-sum').textContent = b.sum ? kr(b.sum) + ' kr' : '–';
-  $('s-eks').textContent = b.eks ? kr(b.eks) + ' kr' : '–';
-  $('s-pst').textContent = b.pst ? pstTekst(b.pst) : '–';
-}
-const trygg = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
-function visLenker(r) {
-  $('lenker').innerHTML = r.lenker.map((l, i) => { const u = trygg(l.url); return u ? `<div class="lenke"><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(l.tittel || u.replace(/^https?:\/\/(www\.)?/, ''))}</a><button data-fjernlenke="${i}" aria-label="Fjern lenke">✕</button></div>` : ''; }).join('');
-}
-const strek = p => 'M' + p.reduce((s, v, i) => s + (i ? (i % 2 ? ' ' : ' L') : '') + v, '');
-function visSkisse(r) {
-  $('tallerken').innerHTML = `<circle cx="200" cy="200" r="195" fill="#fff" stroke="#6b6862" stroke-width="2"/><circle cx="200" cy="200" r="140" fill="none" stroke="#c4c0b6" stroke-dasharray="4 6"/>` +
-    r.skisse.map(p => `<path d="${strek(p.map(Number))}" fill="none" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
-  $('tallerken').classList.toggle('tegn', tegner);
-  $('tegn').textContent = tegner ? 'Ferdig' : 'Tegn'; $('tegn').classList.toggle('sort', tegner);
-  $('angre').hidden = $('visk').hidden = !tegner;
-}
+const hoyde = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+window.addEventListener('resize', () => document.querySelectorAll('.linje').forEach(hoyde));
 
 // ---------- Hendelser ----------
 const app = $('app');
-app.addEventListener('input', e => {
-  const r = finn(aktivId()), t = e.target; if (!r) return;
-  if (t.dataset.felt) r[t.dataset.felt] = t.value;
-  else if (t.dataset.del) r.deler[t.dataset.del].tekst = t.value;
-  else if (t.dataset.kost) { r.deler[t.dataset.kost].kost = tall(t.value); visTall(r); }
-  else if (t.id === 'pris') { r.pris = tall(t.value); visTall(r); }
-  else return;
-  endret(r);
-});
 app.addEventListener('submit', e => {
   e.preventDefault();
-  const r = finn(aktivId()); let u = $('l-url').value.trim(); if (!u) return;
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
-  u = trygg(u); if (!u) return alert('Det ser ikke ut som en gyldig lenke.');
-  r.lenker.push({ url: u, tittel: $('l-tittel').value.trim() });
-  e.target.reset(); visLenker(r); endret(r, true);
+  const kat = e.target.dataset.ny, navn = e.target.querySelector('input').value.trim(); if (!navn) return;
+  const r = { id: uuid(), kategori: kat, navn, plass: null, opprettet: new Date().toISOString() };
+  retter.push(r); e.target.reset(); endret(r, true); tegnOpp();
+  document.querySelector(`[data-ny=${kat}] input`).focus();       // klar for neste idé
 });
-function nyRett(mal, kat) {
-  const r = rens({ kategori: kat, navn: '', pris: null, mep: '', alaminute: '', allergener: '', vin: '', notater: '', ...JSON.parse(JSON.stringify(mal || {})), id: uuid(), plass: null, opprettet: new Date().toISOString() });
-  retter.push(r); fane = 'bank'; mal ? endret(r, true) : utkast.add(r.id); location.hash = '#/rett/' + r.id;
-}
+app.addEventListener('input', e => {
+  const r = finn(e.target.dataset.id); if (!r) return;
+  if (/\n/.test(e.target.value)) e.target.value = e.target.value.replace(/\s*\n\s*/g, ' ');
+  r.navn = e.target.value; hoyde(e.target); endret(r);
+  const boks = e.target.nextElementSibling; boks.innerHTML = lenker(r); boks.hidden = !boks.innerHTML;
+});
+app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.id) { e.preventDefault(); e.target.blur(); } });
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
-  const d = b.dataset, r = finn(aktivId());
-  if (d.fane) { fane = d.fane; visListe(); scrollTo(0, 0); }
-  else if (d.ny) nyRett(null, d.ny);
-  else if (d.apne) location.hash = '#/rett/' + d.apne;
-  else if (d.stjerne) stjerne(d.stjerne);
-  else if (d.kat && d.kat !== r.kategori) {
-    const bytt = () => { r.kategori = d.kat; if (!utkast.has(r.id)) endret(r, true); tegnOpp(); };
-    if (r.plass) flytt(async () => { await settPlass(r, null); bytt(); }); else bytt();   // mister plassen i gammel kategori
-  }
-  else if (d.fjernlenke) { r.lenker.splice(+d.fjernlenke, 1); visLenker(r); endret(r, true); }
-  else if (b.id === 'tegn') { tegner = !tegner; visSkisse(r); }
-  else if (b.id === 'angre') { r.skisse.pop(); visSkisse(r); endret(r); }
-  else if (b.id === 'visk') { if (r.skisse.length && confirm('Viske ut hele skissen?')) { r.skisse = []; visSkisse(r); endret(r); } }
-  else if (b.id === 'dupliser') nyRett({ ...r, navn: (r.navn || 'Uten navn') + ' (variant)' }, r.kategori);
-  else if (b.id === 'slett' && confirm(`Slette «${r.navn || 'Uten navn'}»? Dette kan ikke angres.`)) {
+  if (b.dataset.fane) { fane = b.dataset.fane; tegnOpp(); }
+  else if (b.dataset.stjerne) stjerne(b.dataset.stjerne);
+  else if (b.dataset.slett) {
+    const r = finn(b.dataset.slett);
+    if (!confirm(`Slette «${r.navn || 'Uten navn'}»?`)) return;
     if (!await tomKo()) return alert('Får ikke slettet akkurat nå. Prøv igjen når du har nett.');
-    try { await db(`${TABELL}?id=eq.${r.id}`, 'DELETE'); retter = retter.filter(x => x !== r); status(''); location.hash = '#/'; }
+    try { await db(`${TABELL}?id=eq.${r.id}`, 'DELETE'); retter = retter.filter(x => x !== r); tegnOpp(); }
     catch { alert('Fikk ikke slettet retten. Prøv igjen.'); }
   }
 });
 
-// Tegning med finger, penn eller mus
-let paagaar = null;
-const punkt = e => { const k = $('tallerken').getBoundingClientRect(); return [e.clientX - k.left, e.clientY - k.top].map(v => Math.round(Math.max(0, Math.min(400, v / k.width * 400)))); };
-app.addEventListener('pointerdown', e => {
-  if (!tegner || paagaar || !e.target.closest('#tallerken')) return;
-  e.preventDefault(); const p = punkt(e);
-  paagaar = { id: e.pointerId, r: finn(aktivId()), p: [...p, p[0] + 1, p[1]] };
-  paagaar.r.skisse.push(paagaar.p); visSkisse(paagaar.r);
-});
-window.addEventListener('pointermove', e => {
-  if (!paagaar || e.pointerId !== paagaar.id) return;
-  const p = punkt(e), q = paagaar.p;
-  if (Math.hypot(p[0] - q.at(-2), p[1] - q.at(-1)) < 3) return;
-  q.push(...p); $('tallerken').lastElementChild.setAttribute('d', strek(q));
-});
-for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, e => { if (paagaar && e.pointerId === paagaar.id) { endret(paagaar.r); paagaar = null; } });
-
 // ---------- Utskrift av 4-4-4 ----------
 function lagUtskrift() {
-  $('utskrift').innerHTML = `<h1>Fager Bistro – menyplan 4-4-4 (${new Date().toLocaleDateString('no-NO')})</h1>` + Object.keys(KAT).map(k => {
-    const l = iMeny(k), br = [21, 14, 13, 13, 13, 12, 7, 7];
-    return `<h2>${KAT[k]}</h2><table><colgroup>${br.map(w => `<col style="width:${w}%">`).join('')}</colgroup><tr>${['Rett', ...DELER[k].slice(0, 4), 'Topping', 'Kost', 'Pris'].map(h => `<th>${h}</th>`).join('')}</tr>` +
-      PLASSER.map(p => { const r = l.find(x => x.plass === p); if (!r) return `<tr><td>${p}.</td>${'<td></td>'.repeat(7)}</tr>`;
-        const b = regn(r); return `<tr><td>${p}. <b>${esc(r.navn)}</b></td>${r.deler.map(d => `<td>${esc(d.tekst)}</td>`).join('')}<td>${b.sum ? kr(b.sum) : ''}</td><td>${r.pris ? kr(r.pris) : ''}</td></tr>`; }).join('') + '</table>';
-  }).join('');
+  $('utskrift').innerHTML = '<h1>Fager Bistro – menyplan</h1>' + Object.keys(KAT).map(k =>
+    `<h2>${KAT[k]}</h2><ol>${iMeny(k).map(r => `<li>${esc(r.navn)}</li>`).join('')}</ol>`).join('');
 }
 window.addEventListener('beforeprint', lagUtskrift);
 $('skrivut').onclick = () => { lagUtskrift(); window.print(); };
