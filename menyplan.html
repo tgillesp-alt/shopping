@@ -27,10 +27,13 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 .tab.active { background: #1a1a1a; color: #fff; }
 
 .sek { display: flex; align-items: center; justify-content: space-between; margin: 1.25rem 0 0.5rem; }
-.sek h2 { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.08em; color: #4a4844; }
+.sek h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: 0.08em; color: #4a4844; }
 .sek h2 span, .sek h3 span { font-weight: 500; color: #6b6862; letter-spacing: 0; }
 .ny { background: #fff; border: 0.5px solid #e5e2da; border-radius: 14px; padding: 1rem; margin-top: 0.75rem; display: grid; gap: 0.55rem; }
 .ny .inp { background: #f7f6f3; width: 100%; color: #1a1a1a; }
+.ny .seg { margin: 0; }
+.ny .seg button { flex: 1; padding: 0.7rem 0.2rem; font-size: 0.84rem; background: #fff; color: #6b6862; border: 0.5px solid #d5d1c6; }
+.ny .seg button.active { background: #1a1a1a; color: #fff; }
 .ny button { padding: 0.8rem; border: none; border-radius: 10px; background: #1a1a1a; color: #fff; font-size: 0.95rem; font-weight: 600; }
 .inp { flex: 1; min-width: 0; padding: 0.75rem 0.85rem; border: 0.5px solid #d5d1c6; border-radius: 10px; font-size: 16px; background: #fff; outline: none; }
 .inp:focus { border-color: #1a1a1a; }
@@ -118,10 +121,10 @@ const GRUPPER = {
   dessert: ['Sjokolade', 'Krem', 'Bakverk', 'Frukt']
 };
 const ETT = { forrett: 'Forrett', hovedrett: 'Hovedrett', dessert: 'Dessert' };
-const KAT = { forrett: 'Forretter', hovedrett: 'Hovedretter', dessert: 'Desserter' };
+const KAT = { forrett: 'Forretter', hovedrett: 'Hovedretter', dessert: 'Desserts' };
 let retter = [];
 let fane = 'bank';
-let ny = { navn: '', kat: '' };              // det som står i skjemaet for ny idé
+let ny = { navn: '', kat: 'forrett', gruppe: '' };              // det som står i skjemaet for ny idé
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const finn = id => retter.find(r => r.id === id);
@@ -273,12 +276,13 @@ function bankDel(k, l) {
     GRUPPER[k].map(g => del(g, l.filter(r => r.gruppe === g))).join('');
 }
 
-const skjema = () => { const [k, g] = ny.kat.split('|'); return `<form class="ny"><input class="inp" id="ny-navn" aria-label="Rett" placeholder="Rett *" autocomplete="off" enterkeyhint="done" value="${esc(ny.navn)}">
-  <select class="inp" id="ny-kat" aria-label="Kategori"><option value="">Kategori *</option>${valg(k, g)}</select><button>+ Legg til</button></form>`; };
+const skjema = () => `<form class="ny"><div class="seg">${Object.keys(KAT).map(k => `<button type="button" data-overkat="${k}" aria-pressed="${k === ny.kat}" class="${k === ny.kat ? 'active' : ''}">${KAT[k]}</button>`).join('')}</div>
+  <input class="inp" id="ny-navn" aria-label="Rett" placeholder="Rett *" autocomplete="off" enterkeyhint="done" value="${esc(ny.navn)}">
+  <select class="inp" id="ny-gruppe" aria-label="Kategori"><option value="">Kategori *</option>${GRUPPER[ny.kat].map(g => `<option ${g === ny.gruppe ? 'selected' : ''}>${g}</option>`).join('')}</select><button>+ Legg til</button></form>`;
 
 function tegnOpp() {
   const bank = retter.filter(r => !r.plass);
-  if ($('ny-navn')) ny = { navn: $('ny-navn').value, kat: $('ny-kat').value };
+  if ($('ny-navn')) { ny.navn = $('ny-navn').value; ny.gruppe = $('ny-gruppe').value; }
   $('app').innerHTML = `<div class="tabs"><button class="tab ${fane === 'bank' ? 'active' : ''}" data-fane="bank">Idébank (${bank.length})</button>
     <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button>
     <button class="tab ${fane === 'sesong' ? 'active' : ''}" data-fane="sesong">Sesong</button></div>` + (fane === 'sesong' ? sesongDel() : (fane === 'bank' ? skjema() : '') +
@@ -351,7 +355,7 @@ function sesongDel() {
 const app = $('app');
 app.addEventListener('submit', e => {
   e.preventDefault();
-  const navn = $('ny-navn').value.trim(), [kategori, gruppe] = $('ny-kat').value.split('|');
+  const navn = $('ny-navn').value.trim(), kategori = ny.kat, gruppe = $('ny-gruppe').value;
   if (!navn || !gruppe) return alert('Fyll inn rett og kategori');
   const r = { id: uuid(), kategori, gruppe, navn, plass: null, opprettet: new Date().toISOString() };
   retter.push(r); $('ny-navn').value = ''; endret(r, true); tegnOpp();
@@ -376,6 +380,11 @@ app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.fane) { fane = b.dataset.fane; tegnOpp(); }
+  else if (b.dataset.overkat) {
+    if (b.dataset.overkat === ny.kat) return;
+    ny.navn = $('ny-navn').value; ny.kat = b.dataset.overkat; ny.gruppe = '';
+    $('ny-gruppe').value = ''; tegnOpp();
+  }
   else if (b.dataset.mnd) { sesong.mnd = +b.dataset.mnd; tegnOpp(); }
   else if (b.dataset.land) { sesong.land = b.dataset.land; tegnOpp(); }
   else if (b.dataset.bruk) {                   // råvaren settes inn i skjemaet for ny idé
