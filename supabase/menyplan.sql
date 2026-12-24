@@ -18,6 +18,9 @@ create table if not exists public.menyplan_retter (
   opprettet   timestamptz not null default now()
 );
 
+-- Undergruppe, f.eks. Vegetar, Skalldyr, Rødt kjøtt, Bakverk
+alter table public.menyplan_retter add column if not exists gruppe text not null default '';
+
 -- Bare én rett per plass i menyen
 create unique index if not exists menyplan_plass_idx
   on public.menyplan_retter (kategori, plass) where plass is not null;

@@ -27,7 +27,7 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 .tab.active { background: #1a1a1a; color: #fff; }
 
 .sek { display: flex; align-items: center; justify-content: space-between; margin: 1.25rem 0 0.5rem; }
-.sek h2 { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.08em; color: #4a4844; }
+.sek h2 { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.08em; color: #4a4844; }
 .sek span { font-weight: 500; color: #6b6862; letter-spacing: 0; }
 .nyrad { display: flex; gap: 8px; margin-bottom: 8px; }
 .inp { flex: 1; min-width: 0; padding: 0.75rem 0.85rem; border: 0.5px solid #d5d1c6; border-radius: 10px; font-size: 16px; background: #fff; outline: none; }
@@ -44,6 +44,10 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 .stjerne { font-size: 1.4rem; }
 .stjerne.pa { color: #b97700; }
 .fjern { font-size: 0.85rem; }
+.sek.under { margin: 0.9rem 0 0.4rem; }
+.sek h3 { font-size: 0.85rem; font-weight: 600; }
+.merke { font-size: 0.72rem; color: #6b6862; padding-top: 9px; margin-bottom: -8px; }
+.velg { font-size: 16px; padding: 6px 8px; margin-bottom: 10px; border: 0.5px solid #d5d1c6; border-radius: 8px; background: #fff; color: #1a1a1a; }
 .tom { padding: 12px 14px; font-size: 0.85rem; color: #6b6862; min-height: 46px; display: flex; align-items: center; border-bottom: 0.5px solid #ece9e1; }
 .tom:last-child { border-bottom: none; }
 .panel { background: #fff; border: 0.5px solid #e5e2da; border-radius: 12px; padding: 0.85rem; }
@@ -87,6 +91,11 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const TABELL = 'menyplan_retter';
 const MVA = 0.25;
 const PLASSER = [1, 2, 3, 4];
+const GRUPPER = {
+  forrett: ['Vegetar', 'Skalldyr', 'Fisk', 'Fugl/kjøtt'],
+  hovedrett: ['Rimelig sjømat', 'Fisk', 'Lyst kjøtt/fugl', 'Rødt kjøtt'],
+  dessert: ['Sjokolade', 'Krem', 'Bakverk', 'Tradisjon']
+};
 const KAT = { forrett: 'Forretter', hovedrett: 'Hovedretter', dessert: 'Desserter' };
 let retter = [];
 let fane = 'bank';
@@ -109,20 +118,20 @@ async function db(path, method = 'GET', body, extra = {}) {
 
 async function hent() {
   try {
-    const rader = await db(TABELL + '?select=*&order=opprettet.asc');
+    const rader = await db(TABELL + '?select=id,kategori,gruppe,plass,navn,lenker,opprettet&order=opprettet.asc');
     if (ventende.size || lagrer) return;
     retter = rader;
     tegnOpp();
   } catch (e) {
-    if (e.status === 404 || /PGRST205|does not exist/.test(e.message)) return visOppsett();
+    if (e.status === 404 || /PGRST205|42703|does not exist/.test(e.message)) return visOppsett();
     if (!retter.length) $('app').innerHTML = '<div class="panel">Får ikke kontakt med databasen.<div class="rad"><button class="knapp" onclick="hent()">Prøv igjen</button></div></div>';
     else status('Ingen kontakt', true);
   }
 }
 
 function visOppsett() {
-  $('app').innerHTML = `<div class="panel"><b>Databasen må settes opp én gang</b>
-    <p style="margin:8px 0;font-size:.9rem;line-height:1.5">Kopier oppsettet, lim det inn i Supabase → SQL Editor og trykk Run. Kom så tilbake hit.</p>
+  $('app').innerHTML = `<div class="panel"><b>Databasen må oppdateres én gang</b>
+    <p style="margin:8px 0;font-size:.9rem;line-height:1.5">Kopier oppsettet, lim det inn i Supabase → SQL Editor og trykk Run. Kom så tilbake hit. Retter som alt er lagt inn, beholdes.</p>
     <div class="rad"><button class="knapp sort" id="kopier">Kopier oppsett</button>
     <a class="knapp" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/izdclsyuplghwznsjnom/sql/new">Åpne Supabase</a>
     <button class="knapp" onclick="hent()">Ferdig, last inn</button></div></div>`;
@@ -151,7 +160,7 @@ async function lagreKo() {
   let vent = 0;
   try {
     if (r) {
-      const rad = { id: r.id, kategori: r.kategori, navn: r.navn, opprettet: r.opprettet };   // plass styres bare av stjernen
+      const rad = { id: r.id, kategori: r.kategori, gruppe: r.gruppe, navn: r.navn, opprettet: r.opprettet };   // plass styres bare av stjernen
       await db(TABELL + '?on_conflict=id', 'POST', rad, { Prefer: 'resolution=merge-duplicates,return=minimal' });
     }
     status(ventende.size ? 'Lagrer…' : 'Lagret ✓');
@@ -215,11 +224,33 @@ function lenker(r) {
     return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">↗ ${esc(l.tittel || u.replace(/^https?:\/\/(www\.)?/, ''))}</a>` : ''; }).join('');
 }
 
+const usortert = r => !GRUPPER[r.kategori].includes(r.gruppe);
+const velger = r => `<select class="velg" data-gruppe="${r.id}" aria-label="Velg gruppe"><option value="">Velg gruppe …</option>${GRUPPER[r.kategori].map(g => `<option>${g}</option>`).join('')}</select>`;
+
 function rad(r) {
   const l = lenker(r);
   return `<div class="rett"><button class="stjerne ${r.plass ? 'pa' : ''}" data-stjerne="${r.id}" aria-pressed="${!!r.plass}" aria-label="${r.plass ? 'Flytt til idébank' : 'Flytt til 4-4-4'}">${r.plass ? '★' : '☆'}</button>
-    <div class="midt"><textarea class="linje" rows="1" data-id="${r.id}" aria-label="Rett" enterkeyhint="done">${esc(r.navn)}</textarea><div class="lenker" ${l ? '' : 'hidden'}>${l}</div></div>
+    <div class="midt">${fane === 'meny' && !usortert(r) ? `<div class="merke">${r.gruppe}</div>` : ''}<textarea class="linje" rows="1" data-id="${r.id}" aria-label="Rett" enterkeyhint="done">${esc(r.navn)}</textarea><div class="lenker" ${l ? '' : 'hidden'}>${l}</div>${usortert(r) ? velger(r) : ''}</div>
     <button class="fjern" data-slett="${r.id}" aria-label="Slett">✕</button></div>`;
+}
+
+// 4-4-4: rettene i grupperekkefølge, med grupper som mangler en rett
+const sortert = k => [...GRUPPER[k].flatMap(g => iMeny(k).filter(r => r.gruppe === g)), ...iMeny(k).filter(usortert)];
+function menyDel(k) {
+  const l = sortert(k);
+  const linjer = GRUPPER[k].map(g => l.filter(r => r.gruppe === g).map(rad).join('') || (l.length < 4 ? `<div class="tom">${g} – ledig</div>` : '')).join('');
+  return `<div class="sek"><h2>${KAT[k]} <span>${l.length}/4</span></h2></div><div class="liste">${linjer}${l.filter(usortert).map(rad).join('')}</div>`;
+}
+function bankDel(k, l, utkast) {
+  const uten = l.filter(usortert);
+  return `<div class="sek"><h2>${KAT[k]} <span>${l.length}</span></h2></div>` +
+    (uten.length ? `<div class="sek under"><h3>Usortert</h3></div><div class="liste">${uten.map(rad).join('')}</div>` : '') +
+    GRUPPER[k].map((g, i) => {
+      const x = l.filter(r => r.gruppe === g), n = k + '-' + i;
+      return `<div class="sek under"><h3>${g}</h3></div>
+        <form class="nyrad" data-ny="${n}"><input class="inp" aria-label="Ny idé, ${KAT[k].toLowerCase()}, ${g}" placeholder="Ny idé …" autocomplete="off" enterkeyhint="done" value="${esc(utkast[n])}"><button aria-label="Legg til">+</button></form>` +
+        (x.length ? `<div class="liste">${x.map(rad).join('')}</div>` : '');
+    }).join('');
 }
 
 function tegnOpp() {
@@ -227,15 +258,7 @@ function tegnOpp() {
   const utkast = Object.fromEntries([...document.querySelectorAll('[data-ny] input')].map(i => [i.closest('form').dataset.ny, i.value]));
   $('app').innerHTML = `<div class="tabs"><button class="tab ${fane === 'bank' ? 'active' : ''}" data-fane="bank">Idébank (${bank.length})</button>
     <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button></div>` +
-    Object.keys(KAT).map(k => {
-      const l = fane === 'meny' ? iMeny(k) : bank.filter(r => r.kategori === k).reverse();
-      const innhold = fane === 'meny'
-        ? PLASSER.map(p => { const r = l.find(x => x.plass === p); return r ? rad(r) : `<div class="tom">${p}. Ledig</div>`; }).join('')
-        : l.map(rad).join('');
-      return `<div class="sek"><h2>${KAT[k]} <span>${l.length}${fane === 'meny' ? '/4' : ''}</span></h2></div>` +
-        (fane === 'bank' ? `<form class="nyrad" data-ny="${k}"><input class="inp" aria-label="Ny idé, ${KAT[k].toLowerCase()}" placeholder="Ny idé …" autocomplete="off" enterkeyhint="done" value="${esc(utkast[k])}"><button aria-label="Legg til">+</button></form>` : '') +
-        (innhold ? `<div class="liste">${innhold}</div>` : '');
-    }).join('');
+    Object.keys(KAT).map(k => fane === 'meny' ? menyDel(k) : bankDel(k, bank.filter(r => r.kategori === k).reverse(), utkast)).join('');
   document.querySelectorAll('.linje').forEach(hoyde);
 }
 const hoyde = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
@@ -245,16 +268,20 @@ window.addEventListener('resize', () => document.querySelectorAll('.linje').forE
 const app = $('app');
 app.addEventListener('submit', e => {
   e.preventDefault();
-  const kat = e.target.dataset.ny, navn = e.target.querySelector('input').value.trim(); if (!navn) return;
-  const r = { id: uuid(), kategori: kat, navn, plass: null, opprettet: new Date().toISOString() };
+  const [kat, nr] = e.target.dataset.ny.split('-'), navn = e.target.querySelector('input').value.trim(); if (!navn) return;
+  const r = { id: uuid(), kategori: kat, gruppe: GRUPPER[kat][nr], navn, plass: null, opprettet: new Date().toISOString() };
   retter.push(r); e.target.reset(); endret(r, true); tegnOpp();
-  document.querySelector(`[data-ny=${kat}] input`).focus();       // klar for neste idé
+  document.querySelector(`[data-ny=${kat}-${nr}] input`).focus();       // klar for neste idé
 });
 app.addEventListener('input', e => {
   const r = finn(e.target.dataset.id); if (!r) return;
   if (/\n/.test(e.target.value)) e.target.value = e.target.value.replace(/\s*\n\s*/g, ' ');
   r.navn = e.target.value; hoyde(e.target); endret(r);
   const boks = e.target.nextElementSibling; boks.innerHTML = lenker(r); boks.hidden = !boks.innerHTML;
+});
+app.addEventListener('change', e => {
+  const r = finn(e.target.dataset.gruppe); if (!r || !e.target.value) return;
+  r.gruppe = e.target.value; endret(r, true); tegnOpp();
 });
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.id) { e.preventDefault(); e.target.blur(); } });
 app.addEventListener('click', async e => {
@@ -273,7 +300,7 @@ app.addEventListener('click', async e => {
 // ---------- Utskrift av 4-4-4 ----------
 function lagUtskrift() {
   $('utskrift').innerHTML = '<h1>Fager Bistro – menyplan</h1>' + Object.keys(KAT).map(k =>
-    `<h2>${KAT[k]}</h2><ol>${iMeny(k).map(r => `<li>${esc(r.navn)}</li>`).join('')}</ol>`).join('');
+    `<h2>${KAT[k]}</h2><ol>${sortert(k).map(r => `<li>${esc(r.navn)}</li>`).join('')}</ol>`).join('');
 }
 window.addEventListener('beforeprint', lagUtskrift);
 $('skrivut').onclick = () => { lagUtskrift(); window.print(); };
