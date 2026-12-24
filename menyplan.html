@@ -50,6 +50,26 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 .velg { display: block; max-width: 100%; font-family: inherit; font-size: 16px; color: #6b6862; background: none; border: none; padding: 4px 0; margin: 0 0 6px -4px; zoom: 0.8; }
 .tom { padding: 12px 14px; font-size: 0.85rem; color: #6b6862; min-height: 46px; display: flex; align-items: center; border-bottom: 0.5px solid #ece9e1; }
 .tom:last-child { border-bottom: none; }
+.mnd { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 0.75rem 0 6px; }
+.mnd button, .seg button { padding: 0.65rem 0.2rem; border-radius: 10px; border: 0.5px solid #d5d1c6; background: #fff; font-size: 0.82rem; font-weight: 600; color: #6b6862; }
+.mnd button.active, .seg button.active { background: #1a1a1a; color: #fff; }
+.seg { display: flex; gap: 6px; margin-bottom: 6px; }
+.seg button { flex: 1; }
+.filter { display: flex; gap: 6px; }
+.filter .inp { width: 50%; color: #1a1a1a; }
+.vare { display: flex; align-items: center; border-bottom: 0.5px solid #ece9e1; padding-left: 14px; }
+.vare:last-child { border-bottom: none; }
+.vare > div { flex: 1; min-width: 0; padding: 10px 0; }
+.vare b { font-size: 0.95rem; font-weight: 600; }
+.vare i, .vare p { font-size: 0.8rem; color: #6b6862; line-height: 1.45; }
+.vare button { width: 48px; height: 46px; border: none; background: none; font-size: 1.3rem; color: #4a4844; flex-shrink: 0; }
+.topp { font-size: 0.68rem; font-weight: 600; background: #e4efe6; color: #205c36; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+.sjekk { padding: 10px 14px; border-bottom: 0.5px solid #ece9e1; font-size: 0.85rem; line-height: 1.5; overflow-wrap: anywhere; }
+.sjekk:last-child { border-bottom: none; }
+.sjekk b { font-size: 0.92rem; font-weight: 600; }
+.ja { color: #205c36; } .nei { color: #a32d1a; } .ukjent { color: #6b6862; }
+.fot { font-size: 0.78rem; color: #6b6862; line-height: 1.5; margin-top: 1.25rem; }
+.fot a { color: #185fa5; }
 .panel { background: #fff; border: 0.5px solid #e5e2da; border-radius: 12px; padding: 0.85rem; }
 .rad { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .knapp { padding: 0.65rem 0.9rem; border-radius: 10px; font-size: 0.85rem; font-weight: 600; border: 0.5px solid #d5d1c6; background: #fff; }
@@ -85,6 +105,7 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 <div id="utskrift"></div>
 <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
 
+<script src="sesong.js"></script>
 <script>
 const SUPABASE_URL = 'https://izdclsyuplghwznsjnom.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6ZGNsc3l1cGxnaHd6bnNqbm9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1MjY5MjksImV4cCI6MjA5NzEwMjkyOX0.GkjxcToCHZrLAm1pVGsBkcLapIOj7uSYd6IcDC0Lyzk';
@@ -94,7 +115,7 @@ const PLASSER = [1, 2, 3, 4];
 const GRUPPER = {
   forrett: ['Vegetar', 'Skalldyr', 'Fisk', 'Fugl/kjøtt'],
   hovedrett: ['Rimelig sjømat', 'Fisk', 'Lyst kjøtt/fugl', 'Rødt kjøtt'],
-  dessert: ['Sjokolade', 'Krem', 'Bakverk', 'Tradisjon']
+  dessert: ['Sjokolade', 'Krem', 'Bakverk', 'Frukt']
 };
 const ETT = { forrett: 'Forrett', hovedrett: 'Hovedrett', dessert: 'Dessert' };
 const KAT = { forrett: 'Forretter', hovedrett: 'Hovedretter', dessert: 'Desserter' };
@@ -259,12 +280,72 @@ function tegnOpp() {
   const bank = retter.filter(r => !r.plass);
   if ($('ny-navn')) ny = { navn: $('ny-navn').value, kat: $('ny-kat').value };
   $('app').innerHTML = `<div class="tabs"><button class="tab ${fane === 'bank' ? 'active' : ''}" data-fane="bank">Idébank (${bank.length})</button>
-    <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button></div>` + (fane === 'bank' ? skjema() : '') +
-    Object.keys(KAT).map(k => fane === 'meny' ? menyDel(k) : bankDel(k, bank.filter(r => r.kategori === k).reverse())).join('');
+    <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button>
+    <button class="tab ${fane === 'sesong' ? 'active' : ''}" data-fane="sesong">Sesong</button></div>` + (fane === 'sesong' ? sesongDel() : (fane === 'bank' ? skjema() : '') +
+    Object.keys(KAT).map(k => fane === 'meny' ? menyDel(k) : bankDel(k, bank.filter(r => r.kategori === k).reverse())).join(''));
   document.querySelectorAll('.linje').forEach(hoyde);
 }
 const hoyde = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
 window.addEventListener('resize', () => document.querySelectorAll('.linje').forEach(hoyde));
+
+// ---------- Sesong ----------
+const MND = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
+const MND_LANG = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+const sesong = { mnd: new Date().getMonth() + 1, land: 'begge', type: '', sok: '' };       // mnd 0 = hele året
+const bare = t => String(t).toLowerCase().replace(/[éèêë]/g, 'e').replace(/[àâ]/g, 'a').replace(/[îï]/g, 'i').replace(/[ôö]/g, 'o').replace(/[ûùü]/g, 'u').replace(/ç/g, 'c').replace(/œ/g, 'oe');
+const mndSett = t => new Set((t || '').split(',').filter(Boolean).flatMap(x => { const [a, b = a] = x.split('-').map(Number), ut = [a]; for (let m = a; m !== b;) ut.push(m = m % 12 + 1); return ut; }));
+const lesLand = t => { const [topp, resten] = (t || '').split('|'); const T = mndSett(topp); return { topp: T, alle: new Set([...T, ...mndSett(resten)]) }; };
+const VARER = Object.entries(SESONG).flatMap(([type, l]) => l.map(([navn, fr, no, fra, ord, merk]) =>
+  ({ type, navn, fr, merk, land: { Norge: lesLand(no), Frankrike: lesLand(fra) }, ord: ord ? ord.split(',').map(bare) : [] })));
+function perioder(sett) {                      // {10,11,12,1} → «okt–jan»
+  if (sett.size === 12) return 'hele året';
+  const ut = [];
+  for (let m = 1; m <= 12; m++) if (sett.has(m) && !sett.has((m + 10) % 12 + 1)) { let n = m; while (sett.has(n % 12 + 1)) n = n % 12 + 1; ut.push(m === n ? MND[m - 1] : MND[m - 1] + '–' + MND[n - 1]); }
+  return ut.join(', ');
+}
+const valgteLand = () => sesong.land === 'begge' ? ['Norge', 'Frankrike'] : [sesong.land];
+
+function finnVarer(tekst) {
+  const t = bare(tekst.replace(/(https?:\/\/|www\.)\S+/gi, ' '));
+  return VARER.filter(v => v.ord.some(o => { const hel = o[0] === '=', ord = hel ? o.slice(1) : o;
+    for (let i = t.indexOf(ord); i !== -1; i = t.indexOf(ord, i + 1)) if (!/[a-zæøå]/.test(t[i - 1] || ' ') && (!hel || !/[a-zæøå]/.test(t[i + ord.length] || ' '))) return true;
+    return false; }));
+}
+function sjekk() {
+  if (!sesong.mnd) return '';
+  const l = Object.keys(KAT).flatMap(sortert), m = sesong.mnd;
+  const linjer = l.map(r => {
+    const v = finnVarer(r.navn);
+    return `<div class="sjekk"><b>${esc(r.navn)}</b><br>` + (v.map(x => { const i = ['Norge', 'Frankrike'].filter(n => x.land[n].alle.has(m));
+      return i.length ? `<span class="ja">✓ ${x.navn}: ${i.join(' og ')}</span>` : `<span class="nei">✕ ${x.navn}: utenfor sesong</span>`; }).join('<br>') || '<span class="ukjent">Ingen sesongvare gjenkjent i teksten</span>') + '</div>';
+  }).join('');
+  return `<div class="sek"><h2>4-4-4 i ${MND_LANG[m - 1]}</h2></div><div class="liste">${linjer || '<div class="tom">Stjernemerk retter for å sjekke dem mot sesongen</div>'}</div>`;
+}
+function sesongListe() {
+  const m = sesong.mnd, land = valgteLand(), sok = bare(sesong.sok.trim());
+  const erTopp = v => m && land.some(n => v.land[n].topp.has(m));
+  const vis = VARER.filter(v => (!sesong.type || v.type === sesong.type) && (!sok || bare(v.navn + ' ' + v.fr).includes(sok)) &&
+    land.some(n => m ? v.land[n].alle.has(m) : v.land[n].alle.size));
+  return Object.keys(SESONG).map(t => {
+    const l = vis.filter(v => v.type === t).sort((a, b) => erTopp(b) - erTopp(a) || a.navn.localeCompare(b.navn, 'no'));
+    return !l.length ? '' : `<div class="sek"><h2>${t} <span>${l.length}</span></h2></div><div class="liste">` + l.map(v =>
+      `<div class="vare"><div><b>${v.navn}</b> ${v.fr && v.fr !== v.navn ? `<i>${v.fr}</i>` : ''} ${erTopp(v) ? '<span class="topp">Høysesong</span>' : ''}` +
+      land.filter(n => v.land[n].alle.size).map(n => { const x = v.land[n], a = perioder(x.alle), b = perioder(x.topp); return `<p>${n}: ${a}${b && b !== a ? ` (best ${b})` : ''}</p>`; }).join('') +
+      `${v.merk ? `<p>${v.merk}</p>` : ''}</div><button data-bruk="${v.navn}" aria-label="Bruk ${v.navn} i ny idé">+</button></div>`).join('') + '</div>';
+  }).join('') || '<div class="tom">Ingen treff</div>';
+}
+function sesongDel() {
+  return `<div class="mnd">${MND.map((n, i) => `<button data-mnd="${i + 1}" class="${sesong.mnd === i + 1 ? 'active' : ''}">${n}</button>`).join('')}</div>
+    <div class="seg">${[['begge', 'Begge'], ['Norge', 'Norge'], ['Frankrike', 'Frankrike']].map(([k, n]) => `<button data-land="${k}" class="${sesong.land === k ? 'active' : ''}">${n}</button>`).join('')}<button data-mnd="0" class="${sesong.mnd ? '' : 'active'}">Hele året</button></div>
+    <div class="filter"><select class="inp" id="s-type" aria-label="Type"><option value="">Alle typer</option>${Object.keys(SESONG).map(t => `<option ${t === sesong.type ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <input class="inp" id="s-sok" aria-label="Søk" placeholder="Søk …" value="${esc(sesong.sok)}"></div>
+    ${sjekk()}<div id="s-liste">${sesongListe()}</div>
+    <p class="fot">Veiledende. Sesongen varierer med vær, region og leverandør. «Best» er høysesong, resten er kortere tilgang eller lagervare. Bygger blant annet på
+    <a href="https://www.quechoisir.org/conseils-alimentation-le-calendrier-des-fruits-et-legumes-de-saison-n51036/" target="_blank" rel="noopener">Ademe</a>,
+    <a href="https://livecriee.com/fr/guides/calendrier-saison-poisson" target="_blank" rel="noopener">LiveCriée</a>,
+    <a href="https://www.ccmat.no/fakta-om-mat/fakta-om-fisk" target="_blank" rel="noopener">CC Mat</a> og
+    <a href="https://www.miljodirektoratet.no/globalassets/alle-tema/jakt-felling-og-fangst/jakt--og-fangsttider-2022-2028_a3.pdf" target="_blank" rel="noopener">Miljødirektoratets jakttider</a>. Kontroller mot leverandør, og mot <a href="https://www.bama.no/sesongkalender" target="_blank" rel="noopener">Bamas sesongkalender</a> for norsk grønt.</p>`;
+}
 
 // ---------- Hendelser ----------
 const app = $('app');
@@ -277,12 +358,14 @@ app.addEventListener('submit', e => {
   $('ny-navn').focus();       // kategorien står, klar for neste idé
 });
 app.addEventListener('input', e => {
+  if (e.target.id === 's-sok') { sesong.sok = e.target.value; $('s-liste').innerHTML = sesongListe(); return; }
   const r = finn(e.target.dataset.id); if (!r) return;
   if (/\n/.test(e.target.value)) e.target.value = e.target.value.replace(/\s*\n\s*/g, ' ');
   r.navn = e.target.value; hoyde(e.target); endret(r);
   const boks = e.target.nextElementSibling; boks.innerHTML = lenker(r); boks.hidden = !boks.innerHTML;
 });
 app.addEventListener('change', e => {
+  if (e.target.id === 's-type') { sesong.type = e.target.value; $('s-liste').innerHTML = sesongListe(); return; }
   const r = finn(e.target.dataset.gruppe); if (!r || !e.target.value) return;
   const [kategori, gruppe] = e.target.value.split('|');
   const bytt = () => { r.kategori = kategori; r.gruppe = gruppe; endret(r, true); tegnOpp(); };
@@ -293,6 +376,11 @@ app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.fane) { fane = b.dataset.fane; tegnOpp(); }
+  else if (b.dataset.mnd) { sesong.mnd = +b.dataset.mnd; tegnOpp(); }
+  else if (b.dataset.land) { sesong.land = b.dataset.land; tegnOpp(); }
+  else if (b.dataset.bruk) {                   // råvaren settes inn i skjemaet for ny idé
+    ny.navn = [ny.navn.trim(), b.dataset.bruk].filter(Boolean).join(', '); fane = 'bank'; tegnOpp(); scrollTo(0, 0); $('ny-navn').focus();
+  }
   else if (b.dataset.stjerne) stjerne(b.dataset.stjerne);
   else if (b.dataset.slett) {
     const r = finn(b.dataset.slett);
