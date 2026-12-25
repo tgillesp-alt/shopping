@@ -296,7 +296,7 @@ window.addEventListener('resize', () => document.querySelectorAll('.linje').forE
 // ---------- Sesong ----------
 const MND = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
 const MND_LANG = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
-const sesong = { mnd: new Set([new Date().getMonth() + 1]), land: 'begge', type: '', sok: '' };       // ingen måneder = hele året
+const sesong = { mnd: new Set([new Date().getMonth() + 1]), land: 'begge', topp: false, type: '', sok: '' };       // ingen måneder = hele året
 const valgt = sett => new Set([...sesong.mnd].filter(m => sett.has(m)));                                 // valgte måneder som finnes i settet
 const bare = t => String(t).toLowerCase().replace(/[éèêë]/g, 'e').replace(/[àâ]/g, 'a').replace(/[îï]/g, 'i').replace(/[ôö]/g, 'o').replace(/[ûùü]/g, 'u').replace(/ç/g, 'c').replace(/œ/g, 'oe');
 const mndSett = t => new Set((t || '').split(',').filter(Boolean).flatMap(x => { const [a, b = a] = x.split('-').map(Number), ut = [a]; for (let m = a; m !== b;) ut.push(m = m % 12 + 1); return ut; }));
@@ -334,10 +334,11 @@ function sjekk() {
 }
 function sesongListe() {
   const M = sesong.mnd, land = valgteLand(), sok = bare(sesong.sok.trim());
+  const sett = (v, n) => sesong.topp ? v.land[n].topp : v.land[n].alle;      // bare høysesong, eller all tilgang
   const erTopp = v => land.some(n => valgt(v.land[n].topp).size);
-  const hele = v => M.size > 1 && [...M].every(m => land.some(n => v.land[n].alle.has(m)));
+  const hele = v => M.size > 1 && [...M].every(m => land.some(n => sett(v, n).has(m)));
   const vis = VARER.filter(v => (!sesong.type || v.type === sesong.type) && (!sok || bare(v.navn + ' ' + v.fr).includes(sok)) &&
-    land.some(n => (M.size ? valgt(v.land[n].alle) : v.land[n].alle).size));
+    land.some(n => (M.size ? valgt(sett(v, n)) : sett(v, n)).size));
   return Object.keys(SESONG).map(t => {
     const l = vis.filter(v => v.type === t).sort((a, b) => hele(b) - hele(a) || erTopp(b) - erTopp(a) || a.navn.localeCompare(b.navn, 'no'));
     return !l.length ? '' : `<div class="sek"><h2>${t} <span>${l.length}</span></h2></div><div class="liste">` + l.map(v =>
@@ -348,7 +349,8 @@ function sesongListe() {
 }
 function sesongDel() {
   return `<div class="mnd">${MND.map((n, i) => `<button data-mnd="${i + 1}" aria-pressed="${sesong.mnd.has(i + 1)}" class="${sesong.mnd.has(i + 1) ? 'active' : ''}">${n}</button>`).join('')}</div>
-    <div class="seg">${[['begge', 'Begge'], ['Norge', 'Norge'], ['Frankrike', 'Frankrike']].map(([k, n]) => `<button data-land="${k}" class="${sesong.land === k ? 'active' : ''}">${n}</button>`).join('')}<button data-mnd="0" class="${sesong.mnd.size ? '' : 'active'}">Hele året</button></div>
+    <div class="seg">${[['begge', 'Begge'], ['Norge', 'Norge'], ['Frankrike', 'Frankrike']].map(([k, n]) => `<button data-land="${k}" class="${sesong.land === k ? 'active' : ''}">${n}</button>`).join('')}</div>
+    <div class="seg"><button data-topp aria-pressed="${sesong.topp}" class="${sesong.topp ? 'active' : ''}">Høysesong</button><button data-mnd="0" aria-pressed="${!sesong.mnd.size}" class="${sesong.mnd.size ? '' : 'active'}">Hele året</button></div>
     <div class="filter"><select class="inp" id="s-type" aria-label="Type"><option value="">Alle typer</option>${Object.keys(SESONG).map(t => `<option ${t === sesong.type ? 'selected' : ''}>${t}</option>`).join('')}</select>
     <input class="inp" id="s-sok" aria-label="Søk" placeholder="Søk …" value="${esc(sesong.sok)}"></div>
     ${sjekk()}<div id="s-liste">${sesongListe()}</div>
@@ -398,6 +400,7 @@ app.addEventListener('click', async e => {
     if (!m) sesong.mnd.clear(); else if (!sesong.mnd.delete(m)) sesong.mnd.add(m);
     tegnOpp();
   }
+  else if ('topp' in b.dataset) { sesong.topp = !sesong.topp; tegnOpp(); }
   else if (b.dataset.land) { sesong.land = b.dataset.land; tegnOpp(); }
   else if (b.dataset.bruk) {                   // råvaren settes inn i skjemaet for ny idé
     ny.navn = [ny.navn.trim(), b.dataset.bruk].filter(Boolean).join(', '); fane = 'bank'; tegnOpp(); scrollTo(0, 0); $('ny-navn').focus();
