@@ -70,7 +70,8 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
 .sjekk { padding: 10px 14px; border-bottom: 0.5px solid #ece9e1; font-size: 0.85rem; line-height: 1.5; overflow-wrap: anywhere; }
 .sjekk:last-child { border-bottom: none; }
 .sjekk b { font-size: 0.92rem; font-weight: 600; }
-.ja { color: #205c36; } .nei { color: #a32d1a; } .ukjent { color: #6b6862; }
+.topp.hele { background: #ece9e1; color: #4a4844; }
+.ja { color: #205c36; } .delvis { color: #8a5a00; } .nei { color: #a32d1a; } .ukjent { color: #6b6862; }
 .fot { font-size: 0.78rem; color: #6b6862; line-height: 1.5; margin-top: 1.25rem; }
 .fot a { color: #185fa5; }
 .panel { background: #fff; border: 0.5px solid #e5e2da; border-radius: 12px; padding: 0.85rem; }
@@ -295,7 +296,8 @@ window.addEventListener('resize', () => document.querySelectorAll('.linje').forE
 // ---------- Sesong ----------
 const MND = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
 const MND_LANG = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
-const sesong = { mnd: new Date().getMonth() + 1, land: 'begge', type: '', sok: '' };       // mnd 0 = hele året
+const sesong = { mnd: new Set([new Date().getMonth() + 1]), land: 'begge', type: '', sok: '' };       // ingen måneder = hele året
+const valgt = sett => new Set([...sesong.mnd].filter(m => sett.has(m)));                                 // valgte måneder som finnes i settet
 const bare = t => String(t).toLowerCase().replace(/[éèêë]/g, 'e').replace(/[àâ]/g, 'a').replace(/[îï]/g, 'i').replace(/[ôö]/g, 'o').replace(/[ûùü]/g, 'u').replace(/ç/g, 'c').replace(/œ/g, 'oe');
 const mndSett = t => new Set((t || '').split(',').filter(Boolean).flatMap(x => { const [a, b = a] = x.split('-').map(Number), ut = [a]; for (let m = a; m !== b;) ut.push(m = m % 12 + 1); return ut; }));
 const lesLand = t => { const [topp, resten] = (t || '').split('|'); const T = mndSett(topp); return { topp: T, alle: new Set([...T, ...mndSett(resten)]) }; };
@@ -316,31 +318,37 @@ function finnVarer(tekst) {
     return false; }));
 }
 function sjekk() {
-  if (!sesong.mnd) return '';
-  const l = Object.keys(KAT).flatMap(sortert), m = sesong.mnd;
+  if (!sesong.mnd.size) return '';
+  const l = Object.keys(KAT).flatMap(sortert), M = sesong.mnd, flere = M.size > 1;
   const linjer = l.map(r => {
     const v = finnVarer(r.navn);
-    return `<div class="sjekk"><b>${esc(r.navn)}</b><br>` + (v.map(x => { const i = ['Norge', 'Frankrike'].filter(n => x.land[n].alle.has(m));
-      return i.length ? `<span class="ja">✓ ${x.navn}: ${i.join(' og ')}</span>` : `<span class="nei">✕ ${x.navn}: utenfor sesong</span>`; }).join('<br>') || '<span class="ukjent">Ingen sesongvare gjenkjent i teksten</span>') + '</div>';
+    return `<div class="sjekk"><b>${esc(r.navn)}</b><br>` + (v.map(x => {
+      const i = ['Norge', 'Frankrike'].map(n => [n, valgt(x.land[n].alle)]).filter(([, p]) => p.size);
+      const dekket = new Set(i.flatMap(([, p]) => [...p]));
+      if (!dekket.size) return `<span class="nei">✕ ${x.navn}: utenfor sesong</span>`;
+      const land = i.map(([n, p]) => n + (p.size < M.size ? ` (${perioder(p)})` : '')).join(' og ');
+      return dekket.size === M.size ? `<span class="ja">✓ ${x.navn}: ${land}</span>` : `<span class="delvis">~ ${x.navn}: delvis – ${land}</span>`;
+    }).join('<br>') || '<span class="ukjent">Ingen sesongvare gjenkjent i teksten</span>') + '</div>';
   }).join('');
-  return `<div class="sek"><h2>4-4-4 i ${MND_LANG[m - 1]}</h2></div><div class="liste">${linjer || '<div class="tom">Stjernemerk retter for å sjekke dem mot sesongen</div>'}</div>`;
+  return `<div class="sek"><h2>4-4-4 i ${flere ? perioder(M) : MND_LANG[[...M][0] - 1]}</h2></div><div class="liste">${linjer || '<div class="tom">Stjernemerk retter for å sjekke dem mot sesongen</div>'}</div>`;
 }
 function sesongListe() {
-  const m = sesong.mnd, land = valgteLand(), sok = bare(sesong.sok.trim());
-  const erTopp = v => m && land.some(n => v.land[n].topp.has(m));
+  const M = sesong.mnd, land = valgteLand(), sok = bare(sesong.sok.trim());
+  const erTopp = v => land.some(n => valgt(v.land[n].topp).size);
+  const hele = v => M.size > 1 && [...M].every(m => land.some(n => v.land[n].alle.has(m)));
   const vis = VARER.filter(v => (!sesong.type || v.type === sesong.type) && (!sok || bare(v.navn + ' ' + v.fr).includes(sok)) &&
-    land.some(n => m ? v.land[n].alle.has(m) : v.land[n].alle.size));
+    land.some(n => (M.size ? valgt(v.land[n].alle) : v.land[n].alle).size));
   return Object.keys(SESONG).map(t => {
-    const l = vis.filter(v => v.type === t).sort((a, b) => erTopp(b) - erTopp(a) || a.navn.localeCompare(b.navn, 'no'));
+    const l = vis.filter(v => v.type === t).sort((a, b) => hele(b) - hele(a) || erTopp(b) - erTopp(a) || a.navn.localeCompare(b.navn, 'no'));
     return !l.length ? '' : `<div class="sek"><h2>${t} <span>${l.length}</span></h2></div><div class="liste">` + l.map(v =>
-      `<div class="vare"><div><b>${v.navn}</b> ${v.fr && v.fr !== v.navn ? `<i>${v.fr}</i>` : ''} ${erTopp(v) ? '<span class="topp">Høysesong</span>' : ''}` +
+      `<div class="vare"><div><b>${v.navn}</b> ${v.fr && v.fr !== v.navn ? `<i>${v.fr}</i>` : ''} ${erTopp(v) ? '<span class="topp">Høysesong</span>' : ''} ${hele(v) ? '<span class="topp hele">Hele perioden</span>' : ''}` +
       land.filter(n => v.land[n].alle.size).map(n => { const x = v.land[n], a = perioder(x.alle), b = perioder(x.topp); return `<p>${n}: ${a}${b && b !== a ? ` (best ${b})` : ''}</p>`; }).join('') +
       `${v.merk ? `<p>${v.merk}</p>` : ''}</div><button data-bruk="${v.navn}" aria-label="Bruk ${v.navn} i ny idé">+</button></div>`).join('') + '</div>';
   }).join('') || '<div class="tom">Ingen treff</div>';
 }
 function sesongDel() {
-  return `<div class="mnd">${MND.map((n, i) => `<button data-mnd="${i + 1}" class="${sesong.mnd === i + 1 ? 'active' : ''}">${n}</button>`).join('')}</div>
-    <div class="seg">${[['begge', 'Begge'], ['Norge', 'Norge'], ['Frankrike', 'Frankrike']].map(([k, n]) => `<button data-land="${k}" class="${sesong.land === k ? 'active' : ''}">${n}</button>`).join('')}<button data-mnd="0" class="${sesong.mnd ? '' : 'active'}">Hele året</button></div>
+  return `<div class="mnd">${MND.map((n, i) => `<button data-mnd="${i + 1}" aria-pressed="${sesong.mnd.has(i + 1)}" class="${sesong.mnd.has(i + 1) ? 'active' : ''}">${n}</button>`).join('')}</div>
+    <div class="seg">${[['begge', 'Begge'], ['Norge', 'Norge'], ['Frankrike', 'Frankrike']].map(([k, n]) => `<button data-land="${k}" class="${sesong.land === k ? 'active' : ''}">${n}</button>`).join('')}<button data-mnd="0" class="${sesong.mnd.size ? '' : 'active'}">Hele året</button></div>
     <div class="filter"><select class="inp" id="s-type" aria-label="Type"><option value="">Alle typer</option>${Object.keys(SESONG).map(t => `<option ${t === sesong.type ? 'selected' : ''}>${t}</option>`).join('')}</select>
     <input class="inp" id="s-sok" aria-label="Søk" placeholder="Søk …" value="${esc(sesong.sok)}"></div>
     ${sjekk()}<div id="s-liste">${sesongListe()}</div>
@@ -385,7 +393,11 @@ app.addEventListener('click', async e => {
     ny.navn = $('ny-navn').value; ny.kat = b.dataset.overkat; ny.gruppe = '';
     $('ny-gruppe').value = ''; tegnOpp();
   }
-  else if (b.dataset.mnd) { sesong.mnd = +b.dataset.mnd; tegnOpp(); }
+  else if (b.dataset.mnd) {                    // trykk slår en måned av og på, 0 = hele året
+    const m = +b.dataset.mnd;
+    if (!m) sesong.mnd.clear(); else if (!sesong.mnd.delete(m)) sesong.mnd.add(m);
+    tegnOpp();
+  }
   else if (b.dataset.land) { sesong.land = b.dataset.land; tegnOpp(); }
   else if (b.dataset.bruk) {                   // råvaren settes inn i skjemaet for ny idé
     ny.navn = [ny.navn.trim(), b.dataset.bruk].filter(Boolean).join(', '); fane = 'bank'; tegnOpp(); scrollTo(0, 0); $('ny-navn').focus();
