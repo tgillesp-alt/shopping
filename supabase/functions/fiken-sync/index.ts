@@ -66,12 +66,24 @@ function gjettKategori(navn: string, gruppe: string): string | null {
   return null; // faller tilbake til kontonavn i viewet
 }
 
+
+// Bare Thomas (innlogget i Nøkkeltall) eller den nattlige jobben (hemmelig header) får kjøre funksjonen
+async function harTilgang(req: Request, db: any): Promise<boolean> {
+  const hemmelig = Deno.env.get("CRON_HEMMELIGHET");
+  if (hemmelig && req.headers.get("x-cron-hemmelighet") === hemmelig) return true;
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return false;
+  const { data } = await db.auth.getUser(token).catch(() => ({ data: null }));
+  return String(data?.user?.email ?? "").toLowerCase() === "thomas@gillespie.no";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const svar = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  if (!(await harTilgang(req, db))) return svar({ ok: false, feil: "Ingen tilgang" }, 401);
   let fra = "", til = "";
   try {
     if (!KEY) throw new Error("FIKEN_API_KEY mangler i Supabase Secrets");
@@ -92,31 +104,6 @@ Deno.serve(async (req) => {
     if (!selskap) throw new Error(`Fant ikke selskap med org.nr ${ORGNR} blant ${selskaper.length} selskaper`);
     const slug = selskap.slug;
 
-    // Diagnose: hvilke vedlegg (PDF/EHF-XML) har de siste innkjøpene?
-    if (input.vedleggtest) {
-      const kjop: any[] = await fiken(`/companies/${slug}/purchases?dateGe=${leggTil(idag, -10)}&page=0&pageSize=100`);
-      kjop.sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      kjop.splice(Math.min(Number(input.antall) || 5, 10));
-      const ut: any[] = [];
-      for (const p of kjop) {
-        await sleep(260);
-        const vedlegg: any[] = await fiken(`/companies/${slug}/purchases/${p.purchaseId}/attachments`).catch((e) => [{ feil: String(e) }]);
-        const info: any[] = [];
-        for (const v of vedlegg) {
-          const url = v.downloadUrl;
-          let innhold: any = null;
-          if (url) {
-            await sleep(260);
-            const r = await fetch(url, { headers: { Authorization: `Bearer ${KEY}` } });
-            const tekst = await r.text();
-            innhold = { status: r.status, contentType: r.headers.get("content-type"), disposition: r.headers.get("content-disposition"), lengde: tekst.length, start: tekst.slice(0, 300) };
-          }
-          info.push({ identifier: v.identifier, type: v.type, comment: v.comment, innhold });
-        }
-        ut.push({ purchaseId: p.purchaseId, dato: p.date, leverandor: p.supplier?.name, kind: p.kind, vedlegg: info });
-      }
-      return svar({ ok: true, vedleggtest: ut });
-    }
 
     const kjenteKontoer = new Set<string>(
       ((await db.from("fiken_kontoer").select("konto")).data ?? []).map((r: any) => r.konto),
