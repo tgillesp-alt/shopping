@@ -359,7 +359,12 @@ function apne(m, fra, til){
 }
 const ukedagKort = (d) => d.toLocaleDateString("nb-NO",{weekday:"short"}).replace(".","");
 const kortDag = (d) => d.toLocaleDateString("nb-NO",{weekday:"short"}).replace(".","") + " " + d.getDate() + ".";
-function sisteDataDag(){ const t = idag(); return dataTil && dataTil < t ? dataTil : t; }
+// Er det mer enn STENGT_DAGER dager siden siste omsetning, regnes restauranten som stengt
+// (ferie, jul). Da telles perioden helt til i dag, så husleie, lønn og andre kostnader
+// som påløper mens det er stengt kommer med i resultatet.
+const STENGT_DAGER = 4;
+function stengtSiden(){ const t = idag(); return dataTil && (t - dataTil) / 864e5 > STENGT_DAGER ? dataTil : null; }
+function sisteDataDag(){ const t = idag(); if (!dataTil || dataTil >= t || stengtSiden()) return t; return dataTil; }
 async function hentDataTil(){
   const t = idag();
   try {
@@ -441,7 +446,8 @@ async function tegn(){
   $("periodeTekst").textContent = `${fmtDato(fra)} – ${fmtDato(til)} · sammenlignet med ${fj.ukedag ? ukedagKort(fraF) + " " : ""}${fmtDato(fraF)} – ${fj.ukedag ? ukedagKort(tilF) + " " : ""}${fmtDato(tilF)}${fj.ukedag ? " (samme ukedager)" : ""}`
     + " · Alle beløp eks. mva."
     + (periode.avkortet ? " · Perioden går frem i tid, så tallene gjelder til og med i dag." : "")
-    + (dataTil && til.getTime() === dataTil.getTime() && dataTil < idag() ? ` · Siste dag med omsetning i Fiken: ${fmtDato(dataTil)}` : "");
+    + (dataTil && til.getTime() === dataTil.getTime() && dataTil < idag() ? ` · Siste dag med omsetning i Fiken: ${fmtDato(dataTil)}` : "")
+    + (stengtSiden() && til > stengtSiden() ? ` · Ingen omsetning etter ${fmtDato(stengtSiden())} (stengt) – kostnader i perioden er tatt med til og med ${fmtDato(til)}` : "");
 
   let na, fjor;
   try {
@@ -1876,7 +1882,7 @@ const HJELP = [
     <li><b>Fyllingsgrad</b>: gjester per kveld delt på seter. Forhåndsutfylt med dagens nivå – endre for å teste.</li>
     <li><b>Vekstmål</b>: ønsket omsetningsvekst for 2027. Viser hvor mange flere gjester eller hvor mye høyere snitt per gjest som trengs.</li></ul>
     <p>Omsetning per gjest og åpne kvelder holdes som i dag. Ekstra omsetning gir resultat etter varekost, lønn og ca. 2 % gebyrer; husleie o.l. er uendret. Investering og ev. høyere husleie må trekkes fra selv.</p>`],
-  [/^Budsjett mot faktisk/, `<p>Omsetning og resultat per måned mot budsjettet for valgt år. Inneværende måned (*) sammenlignes med budsjettet fordelt på dagene frem til siste dag med omsetning i Fiken.</p>`],
+  [/^Budsjett mot faktisk/, `<p>Omsetning og resultat per måned mot budsjettet for valgt år. Inneværende måned (*) sammenlignes med budsjettet fordelt på dagene frem til siste dag med omsetning i Fiken. Er det stengt (ingen omsetning på mer enn fire dager), telles det helt til i dag, slik at kostnadene mens det er stengt kommer med.</p>`],
   [/^Budsjett$/, `<p>Budsjett per måned for omsetning, varekost, lønn og ADK. Skriv tall direkte i feltene og trykk <b>Lagre budsjett</b>.</p>
     <p><b>Fyll ut</b> lager et forslag fra fjorårets faktiske tall:</p>
     <ul><li><b>Omsetningsvekst %</b>: hvor mye mer dere regner med å selge enn i fjor. Varekosten følger automatisk med samme varekost-% som i fjor.</li>
