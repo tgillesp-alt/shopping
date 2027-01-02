@@ -279,11 +279,13 @@ function bankDel(k, l) {
 
 const skjema = () => `<form class="ny"><div class="seg">${Object.keys(KAT).map(k => `<button type="button" data-overkat="${k}" aria-pressed="${k === ny.kat}" class="${k === ny.kat ? 'active' : ''}">${KAT[k]}</button>`).join('')}</div>
   <input class="inp" id="ny-navn" aria-label="Rett" placeholder="Rett *" autocomplete="off" enterkeyhint="done" value="${esc(ny.navn)}">
-  <select class="inp" id="ny-gruppe" aria-label="Kategori"><option value="">Kategori *</option>${GRUPPER[ny.kat].map(g => `<option ${g === ny.gruppe ? 'selected' : ''}>${g}</option>`).join('')}</select><button>+ Legg til</button></form>`;
+  <select class="inp" id="ny-gruppe" aria-label="Kategori"><option value="">Kategori *</option>${GRUPPER[ny.kat].map(g => `<option ${g === ny.gruppe ? 'selected' : ''}>${g}</option>`).join('')}</select><button>+ Legg til</button></form>
+  <label class="knapp" style="display:block;text-align:center;margin-top:.55rem;cursor:pointer">📄 Les inn meny fra PDF<input type="file" accept="application/pdf,.pdf" id="menyfil" hidden></label>`;
 
 function tegnOpp() {
   const bank = retter.filter(r => !r.plass);
   if ($('ny-navn')) { ny.navn = $('ny-navn').value; ny.gruppe = $('ny-gruppe').value; }
+  if (imp) { $('app').innerHTML = importDel(); return; }
   $('app').innerHTML = `<div class="tabs"><button class="tab ${fane === 'bank' ? 'active' : ''}" data-fane="bank">Idébank (${bank.length})</button>
     <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button>
     <button class="tab ${fane === 'sesong' ? 'active' : ''}" data-fane="sesong">Sesong</button></div>` + (fane === 'sesong' ? sesongDel() : (fane === 'bank' ? skjema() : '') +
@@ -361,6 +363,164 @@ function sesongDel() {
     <a href="https://www.miljodirektoratet.no/globalassets/alle-tema/jakt-felling-og-fangst/jakt--og-fangsttider-2022-2028_a3.pdf" target="_blank" rel="noopener">Miljødirektoratets jakttider</a>. Kontroller mot leverandør, og mot <a href="https://www.bama.no/sesongkalender" target="_blank" rel="noopener">Bamas sesongkalender</a> for norsk grønt.</p>`;
 }
 
+// ---------- Importer meny fra PDF ----------
+// Leser menyen i nettleseren (pdf.js), finner rettene og foreslår plass i modellen.
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+
+async function pdfLinjer(fil) {
+  const pdfjs = await import(PDFJS);
+  pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  const doc = await pdfjs.getDocument({ data: fil.arrayBuffer ? await fil.arrayBuffer() : new Uint8Array(fil) }).promise;
+  const ut = [];
+  for (let s = 1; s <= doc.numPages; s++) {
+    const items = (await (await doc.getPage(s)).getTextContent()).items.filter(i => i.str && i.str.trim());
+    const rader = [];
+    for (const i of items) {
+      const y = i.transform[5], x = i.transform[4];
+      let r = rader.find(r => Math.abs(r.y - y) < 2.5);
+      if (!r) rader.push(r = { y, deler: [] });
+      r.deler.push({ x, w: i.width || 0, h: Math.abs(i.transform[0]) || 10, t: i.str });
+    }
+    // Biter som ligger tett inntil hverandre er samme ord; større mellomrom blir mellomrom
+    rader.sort((a, b) => b.y - a.y).forEach(r => {
+      let tekst = '', slutt = null;
+      r.deler.sort((a, b) => a.x - b.x).forEach(d => { tekst += (slutt !== null && d.x - slutt > d.h * 0.15 ? ' ' : '') + d.t; slutt = d.x + d.w; });
+      ut.push(tekst.replace(/\s+/g, ' ').trim());
+    });
+  }
+  return ut;
+}
+
+// Overskrifter på menyen → forrett / hovedrett / dessert
+const SEKSJON = [
+  [/^(HU[IÎ]TRES|ENTR[ÉE]ES?|HORS[- ]D.?(OE|Œ)UVRES?|FORRETTER|SM[ÅA]RETTER|STARTERS?)$/, 'forrett'],
+  [/^(PLATS?|PLATS PRINCIPAUX|HOVEDRETTER|MAINS?)$/, 'hovedrett'],
+  [/^(DESSERTS?|FROMAGES?|OSTER?|DESSERTER)$/, 'dessert']
+];
+const stor = s => s === s.toLocaleUpperCase('nb') && /\p{Lu}{2}/u.test(s);
+const penNavn = s => { const l = s.toLocaleLowerCase('fr'); return l.charAt(0).toLocaleUpperCase('fr') + l.slice(1); };
+
+function lesMeny(linjer) {
+  const retter = []; let kat = null, r = null;
+  for (const linje of linjer) {
+    // Allergenforklaringen («E Egg, F Fisk, L Melk …») hoppes over
+    if (/^allergener\s*:/i.test(linje) || /(\b\p{Lu}\p{Ll}?\s+\p{L}+\s*,\s*){3,}/u.test(linje)) continue;
+    const sek = SEKSJON.find(([re]) => re.test(linje.trim()));
+    if (sek) { kat = sek[1]; r = null; continue; }
+    // RETTNAVN 265 ( E, L ) – navnet med store bokstaver, så pris
+    const m = linje.match(/^(.+?)\s+(\d{2,4})(?:\s*\/\s*\d{2,4})?\b(.*)$/);
+    if (kat && m && stor(m[1])) {
+      const allerg = (m[3].match(/\(([^)]*)\)/) || [])[1] || '';
+      r = { navn: penNavn(m[1].replace(/[“”"]/g, '').trim()), pris: +m[2], allergener: allerg.replace(/\s+/g, '').replace(/^-$/, ''), beskrivelse: '', kategori: kat };
+      retter.push(r); continue;
+    }
+    if (kat && stor(linje) && linje.length < 40) { r = null; continue; }     // ukjent overskrift
+    if (r) r.beskrivelse = (r.beskrivelse + ' ' + linje).trim();
+  }
+  retter.forEach(r => r.gruppe = gjett(r));
+  return retter;
+}
+
+// Foreslår undergruppe ut fra navn, beskrivelse og allergener
+function gjett(r) {
+  const t = (r.navn + ' ' + r.beskrivelse).toLowerCase(), a = r.allergener.split(','), har = k => a.includes(k);
+  const ord = re => re.test(t);
+  if (r.kategori === 'forrett') {
+    if (har('Sk') || har('Mo') || ord(/skjell|østers|huîtres|reke|hummer|krabbe|kamskjell|snegl/)) return 'Skalldyr';
+    if (har('F') || ord(/fisk|laks|torsk|kveite|makrell|sild|tunfisk|kaviar|rogn/)) return 'Fisk';
+    if (ord(/kjøtt|okse|kalv|kylling|and\b|andebryst|foie|lam|svin|gris|skinke|pølse|bacon|vilt|hjort|rein|terrine|pâté|tartar|kraft av okse|oksekraft/)) return 'Fugl/kjøtt';
+    return 'Vegetar';
+  }
+  if (r.kategori === 'hovedrett') {
+    if (har('Mo') || ord(/blåskjell|moules|skjell|reke/)) return 'Rimelig sjømat';
+    if (har('F') || har('Sk') || ord(/fisk|piggvar|turbot|kveite|torsk|laks|sjøtunge|sole|breiflabb|lysing|skrei/)) return 'Fisk';
+    if (ord(/entrec[ôo]te|okse|biff|indrefilet|lam|hjort|rein|vilt|and\b|andebryst|confit de canard|elg/)) return 'Rødt kjøtt';
+    if (ord(/kylling|poulet|kalv|svin|gris|perlehøne|kalkun|vaktel|fugl/)) return 'Lyst kjøtt/fugl';
+    return '';
+  }
+  if (ord(/sjokolade|chocolat|valrhona|kakao/)) return 'Sjokolade';
+  if (ord(/ost\b|oster|fromage/)) return '';
+  if (ord(/tarte|terte|kake|butterdeig|mille-?feuille|paris-brest|croissant|brioche|madeleine|financier|crumble|pai\b/)) return 'Bakverk';
+  if (ord(/crème|creme|brûlée|brulee|panna|mousse|fløte|riz|is\b|parfait|vaniljeis/)) return 'Krem';
+  if (ord(/sorbet|frukt|bær|eple|pære|sitron|appelsin|fiken|rabarbra|jordbær|plomme/)) return 'Frukt';
+  return '';
+}
+
+// Velger inntil fire retter per kategori til 4-4-4: én per undergruppe først, så resten i menyrekkefølge
+function velg444(liste) {
+  const ut = new Set();
+  for (const k of Object.keys(KAT)) {
+    const l = liste.filter(x => x.med && x.kategori === k), valgt = [];
+    GRUPPER[k].forEach(g => { const x = l.find(x => x.gruppe === g); if (x) valgt.push(x); });
+    l.forEach(x => { if (valgt.length < 4 && !valgt.includes(x)) valgt.push(x); });
+    valgt.slice(0, 4).forEach(x => ut.add(x));
+  }
+  return ut;
+}
+
+let imp = null;                                  // { liste, som444 } mens en importert meny vurderes
+const norm = s => String(s || '').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const finnesFra = d => { const n = norm(d.navn); return retter.find(x => { const e = norm(x.navn); return e.startsWith(n) || (e.length >= 8 && n.startsWith(e)); }); };
+
+async function lesInnMeny(fil) {
+  status('Leser menyen…');
+  try {
+    const liste = lesMeny(await pdfLinjer(fil));
+    if (!liste.length) { status(''); return alert('Fant ingen retter i PDF-en. Menyen må ha tekst (ikke et skannet bilde), med rettnavn i store bokstaver fulgt av pris.'); }
+    liste.forEach((d, i) => { d.i = i; d.med = true; d.finnes = finnesFra(d); });
+    imp = { liste, som444: true }; status(''); tegnOpp(); scrollTo(0, 0);
+  } catch (e) { status(''); alert('Fikk ikke lest PDF-en: ' + e.message); }
+}
+
+function importDel() {
+  const stj = imp.som444 ? velg444(imp.liste) : new Set(), ant = imp.liste.filter(d => d.med).length;
+  const velgGr = d => `<select class="velg" data-impgr="${d.i}" aria-label="Kategori">` + Object.keys(KAT).map(k => `<optgroup label="${KAT[k]}"><option value="${k}|" ${k === d.kategori && !d.gruppe ? 'selected' : ''}>${ETT[k]}: usortert</option>` +
+    GRUPPER[k].map(g => `<option value="${k}|${g}" ${k === d.kategori && g === d.gruppe ? 'selected' : ''}>${ETT[k]}: ${g}</option>`).join('') + '</optgroup>').join('') + '</select>';
+  return `<div class="panel" style="margin-top:.75rem"><b>Meny fra PDF – ${imp.liste.length} retter funnet</b>
+    <p style="margin:6px 0 0;font-size:.85rem;line-height:1.5;color:#6b6862">Sjekk kategorien på hver rett og fjern haken på det du ikke vil ha med. Retter som finnes fra før, oppdateres med teksten fra menyen i stedet for å legges inn på nytt.</p>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:.9rem"><input type="checkbox" id="imp444" ${imp.som444 ? 'checked' : ''} style="margin-top:3px"> <span>Bruk som ny 4-4-4 (★). Dagens 4-4-4 flyttes til idébanken. Er det flere enn fire i en kategori, velges én per undergruppe; resten går i idébanken.</span></label></div>` +
+    Object.keys(KAT).map(k => { const l = imp.liste.filter(d => d.kategori === k); return !l.length ? '' :
+      `<div class="sek"><h2>${KAT[k]} <span>${l.length}</span></h2></div><div class="liste">` + l.map(d =>
+      `<div class="rett"><input type="checkbox" data-impmed="${d.i}" ${d.med ? 'checked' : ''} aria-label="Ta med" style="width:20px;height:20px;margin:4px 6px 0 2px">
+        <div class="midt"><div style="font-weight:600">${stj.has(d) ? '★ ' : ''}${esc(d.navn)} <span style="font-weight:400;color:#6b6862">${d.pris} kr${d.allergener ? ' · ' + esc(d.allergener) : ''}${d.finnes ? ' · finnes fra før' : ''}</span></div>
+        <div style="font-size:.85rem;color:#6b6862;margin:2px 0 4px">${esc(d.beskrivelse)}</div>${velgGr(d)}</div></div>`).join('') + '</div>'; }).join('') +
+    `<div class="rad" style="margin:1rem 0 2rem"><button class="knapp sort" data-implagre>Legg inn ${ant} ${ant === 1 ? 'rett' : 'retter'}</button><button class="knapp" data-impavbryt>Avbryt</button></div>`;
+}
+
+async function lagreImport() {
+  const valgte = imp.liste.filter(d => d.med);
+  if (!valgte.length) return alert('Ingen retter er valgt.');
+  if (!await tomKo()) return alert('Får ikke lagret akkurat nå. Prøv igjen når du har nett.');
+  const stj = imp.som444 ? velg444(imp.liste) : new Set(), plass = {};
+  const nestePlass = d => {                       // plass 1–4 i undergrupperekkefølge
+    const l = [...stj].filter(x => x.kategori === d.kategori).sort((a, b) => (GRUPPER[a.kategori].indexOf(a.gruppe) + 1 || 9) - (GRUPPER[b.kategori].indexOf(b.gruppe) + 1 || 9) || a.i - b.i);
+    return l.indexOf(d) + 1;
+  };
+  status('Lagrer…');
+  try {
+    if (imp.som444) await db(`${TABELL}?plass=not.is.null`, 'PATCH', { plass: null }, { Prefer: 'return=minimal' });
+    const nye = [], naa = Date.now();
+    for (const d of valgte) {
+      const p = stj.has(d) ? nestePlass(d) : null;
+      if (d.finnes) {
+        const endr = { kategori: d.kategori, gruppe: d.gruppe || d.finnes.gruppe, navn: d.beskrivelse ? `${d.navn} – ${d.beskrivelse}` : d.navn };
+        if (imp.som444) endr.plass = p;
+        await db(`${TABELL}?id=eq.${d.finnes.id}`, 'PATCH', endr, { Prefer: 'return=minimal' });
+      } else nye.push({ id: uuid(), kategori: d.kategori, gruppe: d.gruppe, plass: p, opprettet: new Date(naa + nye.length).toISOString(),
+        navn: d.beskrivelse ? `${d.navn} – ${d.beskrivelse}` : d.navn, pris: d.pris ? Math.round(d.pris) : null, allergener: d.allergener });
+    }
+    if (nye.length) {
+      try { await db(TABELL, 'POST', nye, { Prefer: 'return=minimal' }); }
+      catch (e) {                                 // eldre tabell uten pris/allergener
+        if (!/42703|PGRST204|column/i.test(e.message)) throw e;
+        await db(TABELL, 'POST', nye.map(({ pris, allergener, ...r }) => r), { Prefer: 'return=minimal' });
+      }
+    }
+    imp = null; fane = stj.size ? 'meny' : 'bank'; status('Lagret ✓'); await hent();
+  } catch (e) { status('Ikke lagret', true); alert('Fikk ikke lagret menyen: ' + e.message); await hent(); }
+}
+
 // ---------- Hendelser ----------
 const app = $('app');
 app.addEventListener('submit', e => {
@@ -379,6 +539,10 @@ app.addEventListener('input', e => {
   const boks = e.target.nextElementSibling; boks.innerHTML = lenker(r); boks.hidden = !boks.innerHTML;
 });
 app.addEventListener('change', e => {
+  if (e.target.id === 'menyfil') { const f = e.target.files[0]; e.target.value = ''; if (f) lesInnMeny(f); return; }
+  if (e.target.id === 'imp444') { imp.som444 = e.target.checked; tegnOpp(); return; }
+  if (e.target.dataset.impmed) { imp.liste[+e.target.dataset.impmed].med = e.target.checked; tegnOpp(); return; }
+  if (e.target.dataset.impgr) { const d = imp.liste[+e.target.dataset.impgr]; [d.kategori, d.gruppe] = e.target.value.split('|'); tegnOpp(); return; }
   if (e.target.id === 's-type') { sesong.type = e.target.value; $('s-liste').innerHTML = sesongListe(); return; }
   const r = finn(e.target.dataset.gruppe); if (!r || !e.target.value) return;
   const [kategori, gruppe] = e.target.value.split('|');
@@ -389,6 +553,8 @@ app.addEventListener('change', e => {
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.id) { e.preventDefault(); e.target.blur(); } });
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
+  if ('implagre' in b.dataset) return lagreImport();
+  if ('impavbryt' in b.dataset) { imp = null; tegnOpp(); return; }
   if (b.dataset.fane) { fane = b.dataset.fane; tegnOpp(); }
   else if (b.dataset.overkat) {
     if (b.dataset.overkat === ny.kat) return;
