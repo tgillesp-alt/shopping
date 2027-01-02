@@ -115,7 +115,7 @@ const SUPABASE_URL = 'https://izdclsyuplghwznsjnom.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6ZGNsc3l1cGxnaHd6bnNqbm9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1MjY5MjksImV4cCI6MjA5NzEwMjkyOX0.GkjxcToCHZrLAm1pVGsBkcLapIOj7uSYd6IcDC0Lyzk';
 const TABELL = 'menyplan_retter';
 const MVA = 0.25;
-const PLASSER = [1, 2, 3, 4];
+const PLASSER = [1, 2, 3, 4, 5, 6, 7, 8];          // målet er 4-4-4, men menyen kan ha flere
 const GRUPPER = {
   forrett: ['Vegetar', 'Skalldyr', 'Fisk', 'Fugl/kjøtt'],
   hovedrett: ['Rimelig sjømat', 'Fisk', 'Lyst kjøtt/fugl', 'Rødt kjøtt'],
@@ -258,17 +258,17 @@ const velger = r => `<select class="velg" data-gruppe="${r.id}" aria-label="Kate
 
 function rad(r) {
   const l = lenker(r);
-  return `<div class="rett"><button class="stjerne ${r.plass ? 'pa' : ''}" data-stjerne="${r.id}" aria-pressed="${!!r.plass}" aria-label="${r.plass ? 'Flytt til idébank' : 'Flytt til 4-4-4'}">${r.plass ? '★' : '☆'}</button>
+  return `<div class="rett"><button class="stjerne ${r.plass ? 'pa' : ''}" data-stjerne="${r.id}" aria-pressed="${!!r.plass}" aria-label="${r.plass ? 'Flytt til idébank' : 'Flytt til menyen'}">${r.plass ? '★' : '☆'}</button>
     <div class="midt"><textarea class="linje" rows="1" data-id="${r.id}" aria-label="Rett" enterkeyhint="done">${esc(r.navn)}</textarea><div class="lenker" ${l ? '' : 'hidden'}>${l}</div>${velger(r)}</div>
     <button class="fjern" data-slett="${r.id}" aria-label="Slett">✕</button></div>`;
 }
 
-// 4-4-4: rettene i grupperekkefølge, med grupper som mangler en rett
-const sortert = k => [...GRUPPER[k].flatMap(g => iMeny(k).filter(r => r.gruppe === g)), ...iMeny(k).filter(usortert)];
+// Menyen: rettene i menyrekkefølge (plass), og grupper som mangler en rett vises som ledige
+const sortert = k => iMeny(k);
 function menyDel(k) {
   const l = sortert(k);
-  const linjer = GRUPPER[k].map(g => l.filter(r => r.gruppe === g).map(rad).join('') || (l.length < 4 ? `<div class="tom">${g} – ledig</div>` : '')).join('');
-  return `<div class="sek"><h2>${KAT[k]} <span>${l.length}/4</span></h2></div><div class="liste">${linjer}${l.filter(usortert).map(rad).join('')}</div>`;
+  const ledige = l.length < 4 ? GRUPPER[k].filter(g => !l.some(r => r.gruppe === g)).slice(0, 4 - l.length).map(g => `<div class="tom">${g} – ledig</div>`).join('') : '';
+  return `<div class="sek"><h2>${KAT[k]} <span>${l.length}${l.length < 4 ? '/4' : ''}</span></h2></div><div class="liste">${l.map(rad).join('')}${ledige}</div>`;
 }
 function bankDel(k, l) {
   if (!l.length) return '';
@@ -287,7 +287,7 @@ function tegnOpp() {
   if ($('ny-navn')) { ny.navn = $('ny-navn').value; ny.gruppe = $('ny-gruppe').value; }
   if (imp) { $('app').innerHTML = importDel(); return; }
   $('app').innerHTML = `<div class="tabs"><button class="tab ${fane === 'bank' ? 'active' : ''}" data-fane="bank">Idébank (${bank.length})</button>
-    <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">4-4-4 (${retter.length - bank.length}/12)</button>
+    <button class="tab ${fane === 'meny' ? 'active' : ''}" data-fane="meny">Meny (${retter.length - bank.length})</button>
     <button class="tab ${fane === 'sesong' ? 'active' : ''}" data-fane="sesong">Sesong</button></div>` + (fane === 'sesong' ? sesongDel() : (fane === 'bank' ? skjema() : '') +
     Object.keys(KAT).map(k => fane === 'meny' ? menyDel(k) : bankDel(k, bank.filter(r => r.kategori === k).reverse())).join(''));
   document.querySelectorAll('.linje').forEach(hoyde);
@@ -332,7 +332,7 @@ function sjekk() {
       return dekket.size === M.size ? `<span class="ja">✓ ${x.navn}: ${land}</span>` : `<span class="delvis">~ ${x.navn}: delvis – ${land}</span>`;
     }).join('<br>') || '<span class="ukjent">Ingen sesongvare gjenkjent i teksten</span>') + '</div>';
   }).join('');
-  return `<div class="sek"><h2>4-4-4 i ${flere ? perioder(M) : MND_LANG[[...M][0] - 1]}</h2></div><div class="liste">${linjer || '<div class="tom">Stjernemerk retter for å sjekke dem mot sesongen</div>'}</div>`;
+  return `<div class="sek"><h2>Menyen i ${flere ? perioder(M) : MND_LANG[[...M][0] - 1]}</h2></div><div class="liste">${linjer || '<div class="tom">Stjernemerk retter for å sjekke dem mot sesongen</div>'}</div>`;
 }
 function sesongListe() {
   const M = sesong.mnd, land = valgteLand(), sok = bare(sesong.sok.trim());
@@ -447,19 +447,8 @@ function gjett(r) {
   return '';
 }
 
-// Velger inntil fire retter per kategori til 4-4-4: én per undergruppe først, så resten i menyrekkefølge
-function velg444(liste) {
-  const ut = new Set();
-  for (const k of Object.keys(KAT)) {
-    const l = liste.filter(x => x.med && x.kategori === k), valgt = [];
-    GRUPPER[k].forEach(g => { const x = l.find(x => x.gruppe === g); if (x) valgt.push(x); });
-    l.forEach(x => { if (valgt.length < 4 && !valgt.includes(x)) valgt.push(x); });
-    valgt.slice(0, 4).forEach(x => ut.add(x));
-  }
-  return ut;
-}
 
-let imp = null;                                  // { liste, som444 } mens en importert meny vurderes
+let imp = null;                                  // { liste, erstatt } mens en importert meny vurderes
 const norm = s => String(s || '').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const finnesFra = d => { const n = norm(d.navn); return retter.find(x => { const e = norm(x.navn); return e.startsWith(n) || (e.length >= 8 && n.startsWith(e)); }); };
 
@@ -469,21 +458,22 @@ async function lesInnMeny(fil) {
     const liste = lesMeny(await pdfLinjer(fil));
     if (!liste.length) { status(''); return alert('Fant ingen retter i PDF-en. Menyen må ha tekst (ikke et skannet bilde), med rettnavn i store bokstaver fulgt av pris.'); }
     liste.forEach((d, i) => { d.i = i; d.med = true; d.finnes = finnesFra(d); });
-    imp = { liste, som444: true }; status(''); tegnOpp(); scrollTo(0, 0);
+    imp = { liste, erstatt: true }; status(''); tegnOpp(); scrollTo(0, 0);
   } catch (e) { status(''); alert('Fikk ikke lest PDF-en: ' + e.message); }
 }
 
 function importDel() {
-  const stj = imp.som444 ? velg444(imp.liste) : new Set(), ant = imp.liste.filter(d => d.med).length;
+  const ant = imp.liste.filter(d => d.med).length;
   const velgGr = d => `<select class="velg" data-impgr="${d.i}" aria-label="Kategori">` + Object.keys(KAT).map(k => `<optgroup label="${KAT[k]}"><option value="${k}|" ${k === d.kategori && !d.gruppe ? 'selected' : ''}>${ETT[k]}: usortert</option>` +
     GRUPPER[k].map(g => `<option value="${k}|${g}" ${k === d.kategori && g === d.gruppe ? 'selected' : ''}>${ETT[k]}: ${g}</option>`).join('') + '</optgroup>').join('') + '</select>';
   return `<div class="panel" style="margin-top:.75rem"><b>Meny fra PDF – ${imp.liste.length} retter funnet</b>
-    <p style="margin:6px 0 0;font-size:.85rem;line-height:1.5;color:#6b6862">Sjekk kategorien på hver rett og fjern haken på det du ikke vil ha med. Retter som finnes fra før, oppdateres med teksten fra menyen i stedet for å legges inn på nytt.</p>
-    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:.9rem"><input type="checkbox" id="imp444" ${imp.som444 ? 'checked' : ''} style="margin-top:3px"> <span>Bruk som ny 4-4-4 (★). Dagens 4-4-4 flyttes til idébanken. Er det flere enn fire i en kategori, velges én per undergruppe; resten går i idébanken.</span></label></div>` +
+    <p style="margin:6px 0 0;font-size:.85rem;line-height:1.5;color:#6b6862">Sjekk kategorien på hver rett og fjern haken på det du ikke vil ha med. Retter som finnes fra før, oppdateres i stedet for å legges inn på nytt.</p>
+    <p style="margin:8px 0 0;font-size:.85rem;line-height:1.5">Rettene med hake blir den nye menyen (★), i samme rekkefølge som i PDF-en.</p>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:.9rem"><input type="checkbox" id="impErstatt" ${imp.erstatt ? 'checked' : ''} style="margin-top:3px"> <span><b>Slett alt annet i menyplanen</b> – både dagens meny og hele idébanken (${retter.length} ${retter.length === 1 ? 'rett' : 'retter'}). Uten hake flyttes dagens meny til idébanken.</span></label></div>` +
     Object.keys(KAT).map(k => { const l = imp.liste.filter(d => d.kategori === k); return !l.length ? '' :
       `<div class="sek"><h2>${KAT[k]} <span>${l.length}</span></h2></div><div class="liste">` + l.map(d =>
       `<div class="rett"><input type="checkbox" data-impmed="${d.i}" ${d.med ? 'checked' : ''} aria-label="Ta med" style="width:20px;height:20px;margin:4px 6px 0 2px">
-        <div class="midt"><div style="font-weight:600">${stj.has(d) ? '★ ' : ''}${esc(d.navn)} <span style="font-weight:400;color:#6b6862">${d.pris} kr${d.allergener ? ' · ' + esc(d.allergener) : ''}${d.finnes ? ' · finnes fra før' : ''}</span></div>
+        <div class="midt"><div style="font-weight:600">${d.med ? '★ ' : ''}${esc(d.navn)} <span style="font-weight:400;color:#6b6862">${d.pris} kr${d.allergener ? ' · ' + esc(d.allergener) : ''}${d.finnes && !imp.erstatt ? ' · finnes fra før' : ''}</span></div>
         <div style="font-size:.85rem;color:#6b6862;margin:2px 0 4px">${esc(d.beskrivelse)}</div>${velgGr(d)}</div></div>`).join('') + '</div>'; }).join('') +
     `<div class="rad" style="margin:1rem 0 2rem"><button class="knapp sort" data-implagre>Legg inn ${ant} ${ant === 1 ? 'rett' : 'retter'}</button><button class="knapp" data-impavbryt>Avbryt</button></div>`;
 }
@@ -491,25 +481,27 @@ function importDel() {
 async function lagreImport() {
   const valgte = imp.liste.filter(d => d.med);
   if (!valgte.length) return alert('Ingen retter er valgt.');
+  const nr = {};                                  // plass i menyen = rekkefølgen i PDF-en
+  valgte.forEach(d => d.plass = nr[d.kategori] = (nr[d.kategori] || 0) + 1);
+  if (Object.values(nr).some(n => n > PLASSER.length)) return alert(`Maks ${PLASSER.length} retter per kategori.`);
+  if (imp.erstatt && retter.length && !confirm(`Slette alle ${retter.length} retter som ligger i menyplanen nå, og bruke menyen fra PDF-en i stedet? Dette kan ikke angres.`)) return;
   if (!await tomKo()) return alert('Får ikke lagret akkurat nå. Prøv igjen når du har nett.');
-  const stj = imp.som444 ? velg444(imp.liste) : new Set(), plass = {};
-  const nestePlass = d => {                       // plass 1–4 i undergrupperekkefølge
-    const l = [...stj].filter(x => x.kategori === d.kategori).sort((a, b) => (GRUPPER[a.kategori].indexOf(a.gruppe) + 1 || 9) - (GRUPPER[b.kategori].indexOf(b.gruppe) + 1 || 9) || a.i - b.i);
-    return l.indexOf(d) + 1;
-  };
+  const tekst = d => d.beskrivelse ? `${d.navn} – ${d.beskrivelse}` : d.navn;
   status('Lagrer…');
   try {
-    if (imp.som444) await db(`${TABELL}?plass=not.is.null`, 'PATCH', { plass: null }, { Prefer: 'return=minimal' });
     const nye = [], naa = Date.now();
-    for (const d of valgte) {
-      const p = stj.has(d) ? nestePlass(d) : null;
-      if (d.finnes) {
-        const endr = { kategori: d.kategori, gruppe: d.gruppe || d.finnes.gruppe, navn: d.beskrivelse ? `${d.navn} – ${d.beskrivelse}` : d.navn };
-        if (imp.som444) endr.plass = p;
-        await db(`${TABELL}?id=eq.${d.finnes.id}`, 'PATCH', endr, { Prefer: 'return=minimal' });
-      } else nye.push({ id: uuid(), kategori: d.kategori, gruppe: d.gruppe, plass: p, opprettet: new Date(naa + nye.length).toISOString(),
-        navn: d.beskrivelse ? `${d.navn} – ${d.beskrivelse}` : d.navn, pris: d.pris ? Math.round(d.pris) : null, allergener: d.allergener });
+    valgte.forEach(d => { if (imp.erstatt || !d.finnes) nye.push({ id: uuid(), kategori: d.kategori, gruppe: d.gruppe, plass: d.plass,
+      opprettet: new Date(naa + nye.length).toISOString(), navn: tekst(d), pris: d.pris ? Math.round(d.pris) : null, allergener: d.allergener }); });
+    // Sjekk først at databasen tar imot flere enn fire per kategori, før noe slettes
+    if (Object.values(nr).some(n => n > 4)) {
+      const prøve = { id: uuid(), kategori: 'forrett', plass: 8, navn: '', gruppe: '' };
+      try { await db(TABELL, 'POST', prøve, { Prefer: 'return=minimal' }); await db(`${TABELL}?id=eq.${prøve.id}`, 'DELETE'); }
+      catch (e) { if (/23514|check constraint/i.test(e.message)) { status(''); imp = null; return visOppsett(); } if (!/23505/.test(e.message)) throw e; }   // 23505 = plassen var opptatt, altså ingen 4-grense
     }
+    if (imp.erstatt) await db(`${TABELL}?id=not.is.null`, 'DELETE');
+    else await db(`${TABELL}?plass=not.is.null`, 'PATCH', { plass: null }, { Prefer: 'return=minimal' });
+    for (const d of valgte) if (d.finnes && !imp.erstatt)
+      await db(`${TABELL}?id=eq.${d.finnes.id}`, 'PATCH', { kategori: d.kategori, gruppe: d.gruppe || d.finnes.gruppe, navn: tekst(d), plass: d.plass }, { Prefer: 'return=minimal' });
     if (nye.length) {
       try { await db(TABELL, 'POST', nye, { Prefer: 'return=minimal' }); }
       catch (e) {                                 // eldre tabell uten pris/allergener
@@ -517,7 +509,7 @@ async function lagreImport() {
         await db(TABELL, 'POST', nye.map(({ pris, allergener, ...r }) => r), { Prefer: 'return=minimal' });
       }
     }
-    imp = null; fane = stj.size ? 'meny' : 'bank'; status('Lagret ✓'); await hent();
+    imp = null; fane = 'meny'; status('Lagret ✓'); await hent();
   } catch (e) { status('Ikke lagret', true); alert('Fikk ikke lagret menyen: ' + e.message); await hent(); }
 }
 
@@ -540,7 +532,7 @@ app.addEventListener('input', e => {
 });
 app.addEventListener('change', e => {
   if (e.target.id === 'menyfil') { const f = e.target.files[0]; e.target.value = ''; if (f) lesInnMeny(f); return; }
-  if (e.target.id === 'imp444') { imp.som444 = e.target.checked; tegnOpp(); return; }
+  if (e.target.id === 'impErstatt') { imp.erstatt = e.target.checked; tegnOpp(); return; }
   if (e.target.dataset.impmed) { imp.liste[+e.target.dataset.impmed].med = e.target.checked; tegnOpp(); return; }
   if (e.target.dataset.impgr) { const d = imp.liste[+e.target.dataset.impgr]; [d.kategori, d.gruppe] = e.target.value.split('|'); tegnOpp(); return; }
   if (e.target.id === 's-type') { sesong.type = e.target.value; $('s-liste').innerHTML = sesongListe(); return; }
