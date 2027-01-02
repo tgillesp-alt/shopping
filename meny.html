@@ -140,6 +140,7 @@ header { background: #1a1a1a; padding: 1rem 1.25rem; padding-top: calc(1rem + en
     <div id="dato-middag" class="menu-dato"></div>
     <div id="retter-middag"></div>
     <button class="add-dish-btn" id="add-middag" style="display:none;" onclick="apneNyRett('middag')">+ Legg til rett</button>
+    <a class="add-dish-btn" id="pdf-middag" href="menyplan.html" style="display:none;text-align:center;text-decoration:none;color:inherit">📄 Ny meny fra PDF? Gjøres i Menyplan – oppdaterer menyplan, gjestemeny og MEP samtidig</a>
     <div class="allergen-key">Allergener: E Egg, F Fisk, L Lactose, Sn Sennep, Pi Pistasj, So Soya, Se Sesam, By Bygg, H Hvete, Ha Havre, R Rug, Vn Valnøtt, S Selleri, Su Sulfitt, N Nøtter, Ma Mandel, Mo Mollusc, Sk Skalldyr</div>
   </div>
 
@@ -344,6 +345,7 @@ function vekslRedigering() {
   document.getElementById('edit-toggle').textContent = redigeringPa ? 'Ferdig' : 'Rediger';
   document.getElementById('add-middag').style.display = redigeringPa ? 'block' : 'none';
   document.getElementById('add-lunsj').style.display = redigeringPa ? 'block' : 'none';
+  document.getElementById('pdf-middag').style.display = redigeringPa ? 'block' : 'none';
   renderMeny('middag');
   renderMeny('lunsj');
 }
