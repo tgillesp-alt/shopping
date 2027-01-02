@@ -4,7 +4,7 @@
 create table if not exists public.menyplan_retter (
   id          uuid primary key default gen_random_uuid(),
   kategori    text not null default 'forrett' check (kategori in ('forrett','hovedrett','dessert')),
-  plass       int check (plass between 1 and 4),      -- tom = idébank, 1–4 = plass i 4-4-4
+  plass       int,                                    -- tom = idébank, 1–8 = plass i menyen
   navn        text not null default '',
   deler       jsonb not null default '[]',            -- [{tekst, kost}] protein/karbs/greens/saus/topping
   pris        numeric,                                -- inkl. mva
@@ -20,6 +20,10 @@ create table if not exists public.menyplan_retter (
 
 -- Undergruppe, f.eks. Vegetar, Skalldyr, Rødt kjøtt, Bakverk
 alter table public.menyplan_retter add column if not exists gruppe text not null default '';
+
+-- Menyen kan ha flere enn fire retter per kategori (målet er fortsatt 4-4-4)
+alter table public.menyplan_retter drop constraint if exists menyplan_retter_plass_check;
+alter table public.menyplan_retter add constraint menyplan_retter_plass_check check (plass between 1 and 8);
 
 -- Bare én rett per plass i menyen
 create unique index if not exists menyplan_plass_idx
